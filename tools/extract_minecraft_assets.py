@@ -150,12 +150,40 @@ SOUND_EVENTS = [
     "entity.zombie.hurt",
     "entity.zombie.death",
     "entity.zombie.step",
+    "entity.ravager.ambient",
+    "entity.ravager.hurt",
+    "entity.ravager.death",
+    "entity.ravager.step",
+    "entity.ravager.attack",
+    "entity.ravager.stunned",
+    "entity.ravager.roar",
+    "entity.skeleton.ambient",
+    "entity.skeleton.hurt",
+    "entity.skeleton.death",
+    "entity.skeleton.step",
+    "entity.skeleton.shoot",
+    "entity.wither_skeleton.ambient",
+    "entity.wither_skeleton.hurt",
+    "entity.wither_skeleton.death",
+    "entity.wither_skeleton.step",
+    "entity.creeper.primed",
+    "entity.creeper.hurt",
+    "entity.creeper.death",
+    "entity.vindicator.ambient",
+    "entity.vindicator.hurt",
+    "entity.vindicator.death",
 ]
 
-# Steve's mobs: entity texture and SpawnEggItem colours (Items.java). The BLU texture is the stock
-# one (zombies wear Steve's blue clothes); RED is recoloured by tools/recolor_team_assets.py.
+# Steve's mobs: entity texture and SpawnEggItem colours (Items.java). Each team's texture comes from
+# tools/recolor_team_assets.py's <mob>_red / <mob>_blu mapper; with no BLU mapper the stock texture
+# is BLU (zombies wear Steve's blue clothes).
 MOBS = [
     ("zombie", "textures/entity/zombie/zombie.png", 44975, 7969893),
+    ("ravager", "textures/entity/illager/ravager.png", 7697520, 5984329),
+    ("skeleton", "textures/entity/skeleton/skeleton.png", 12698049, 4802889),
+    ("wither_skeleton", "textures/entity/skeleton/wither_skeleton.png", 1315860, 4672845),
+    ("creeper", "textures/entity/creeper/creeper.png", 894731, 0),
+    ("vindicator", "textures/entity/illager/vindicator.png", 9804699, 2580065),
 ]
 
 # --------------------------------------------------------------------------
@@ -568,6 +596,8 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         ("crossbow_pulling_0", ["crossbow_pulling_0"], False), ("crossbow_pulling_1", ["crossbow_pulling_1"], False),
         ("crossbow_pulling_2", ["crossbow_pulling_2"], False), ("crossbow_arrow", ["crossbow_arrow"], False),
         ("ender_pearl", ["ender_pearl"], True),
+        # Weapons Steve's mobs hold (mobs.h): the wither skeleton's sword and the vindicator's axe.
+        ("stone_sword", ["stone_sword"], False), ("iron_axe", ["iron_axe"], False),
     )
     sprite_imgs = {}
     for icon, names, vgui in ITEM_SPRITES:
@@ -623,7 +653,9 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             missing.append(mob)
         else:
             img = img.convert("RGBA")
-            for team, team_img in (("blu", img), ("red", team_recolors.recolor(img, getattr(team_recolors, f"{mob}_red")))):
+            blu_mapper = getattr(team_recolors, f"{mob}_blu", None)
+            blu_img = team_recolors.recolor(img, blu_mapper) if blu_mapper else img
+            for team, team_img in (("blu", blu_img), ("red", team_recolors.recolor(img, getattr(team_recolors, f"{mob}_red")))):
                 rel = f"steve/mobs/{mob}_{team}"
                 write_vtf(out / "materials" / f"{rel}.vtf", [team_img])
                 write_vmt(out / "materials" / f"{rel}.vmt", "UnlitGeneric", {
@@ -787,6 +819,10 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     # The white wireframe minecart shown over a rail (like the Engineer's blueprints).
     write_vmt(out / "materials/steve/ghost.vmt", "UnlitGeneric", {
         "$basetexture": "vgui/white", "$wireframe": "1", "$color": "[1 1 1]", "$additive": "1", "$ignorez": "0"})
+    # A mob's white overlay (the creeper's flash, CreeperRenderer.getOverlayColor): its quads drawn again in
+    # white, the vertex alpha the overlay's strength.
+    write_vmt(out / "materials/steve/mob_flash.vmt", "UnlitGeneric", {
+        "$basetexture": "vgui/white", "$translucent": "1", "$vertexcolor": "1", "$vertexalpha": "1", "$nocull": "1"})
     if missing:
         log(f"  WARNING: not found in this version: {', '.join(missing)}")
     manifest["missing"] = missing

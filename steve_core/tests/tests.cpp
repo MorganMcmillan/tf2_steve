@@ -1158,6 +1158,152 @@ static void testCooldownOverlay() {
     CHECK(hud::cooldownOverlay(10, 20, 0.0f).h == 0);
 }
 
+static void mobBounds(MobType type, const MobPose& pose, float& minY, float& maxY, size_t& n) {
+    std::vector<Quad> quads;
+    appendMobQuads(type, pose, quads);
+    n = quads.size();
+    minY = 1e9f; maxY = -1e9f;
+    for (const Quad& q : quads) for (const MeshVertex& v : q.v) { minY = std::min(minY, v.y); maxY = std::max(maxY, v.y); }
+}
+
+static void testSkeletonCreeperVindicator() {
+    // Damage with the held weapon: stone sword +4, iron axe +8; the wither skeleton's melee goal runs at 1.2.
+    CHECK(mobStats(MobType::WitherSkeleton).attackDamage == 8 && mobStats(MobType::Vindicator).attackDamage == 13);
+    CHECK(mobStats(MobType::WitherSkeleton).chaseModifier == 1.2f && mobStats(MobType::Zombie).chaseModifier == 1.0f);
+
+    // RangedBowAttackGoal: draw at once (attackTime starts at -1), loose after 20 ticks, then 40 ticks
+    // before the next 20-tick draw.
+    BowBrain bow;
+    int shots[3] = {-1, -1, -1}, n = 0;
+    bool strafed = false;
+    for (int t = 0; t < 200 && n < 3; ++t) {
+        const BowBrain::Result r = bow.tick(64.0, true, 0.9f, 0.9f);
+        if (r.strafe) strafed = true;
+        if (r.shoot) { CHECK(std::fabs(r.power - 1.0f) < 1e-6f); shots[n++] = t; }
+    }
+    CHECK(shots[0] == 20 && shots[1] == 80 && shots[2] == 140);
+    // Within 15 blocks and seen for 20 ticks, it stops and strafes instead of walking in.
+    CHECK(strafed);
+    BowBrain far;
+    CHECK(far.tick(20.0 * 20.0, true, 0.9f, 0.9f).moveToTarget);
+    // Out of sight it doesn't shoot.
+    BowBrain blind;
+    bool shotBlind = false;
+    for (int t = 0; t < 100; ++t) if (blind.tick(64.0, false, 0.9f, 0.9f).shoot) shotBlind = true;
+    CHECK(!shotBlind);
+    CHECK(std::fabs(mobBowPowerForTime(10) - (0.25f + 1.0f) / 3.0f) < 1e-6f);
+    // The arrow: 1.6 blocks a tick, aimed up a bit over distance.
+    JavaRandom rnd(42);
+    const Vec3d v = skeletonArrowVelocity(Vec3d{0, 65.64, 0}, Vec3d{10, 64, 0}, 1.8, rnd);
+    CHECK(std::fabs(std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z) - 1.6) < 0.1 && v.x > 1.4 && v.y > 0.0);
+    JavaRandom rnd2(7);
+    const double dmg = skeletonArrowBaseDamage(1.0f, rnd2);
+    CHECK(dmg > 1.0 && dmg < 3.5);
+
+    // Creeper: lit within 3 blocks, explodes 30 ticks later.
+    CreeperBrain creeper;
+    int primedAt = -1, boomAt = -1;
+    for (int t = 0; t < 60 && boomAt < 0; ++t) {
+        const CreeperBrain::Result r = creeper.tick(true, 4.0, true);
+        if (r.primed) primedAt = t;
+        if (r.explode) boomAt = t;
+        if (t == 5) CHECK(creeper.swelling);
+    }
+    CHECK(primedAt == 1 && boomAt == 30);
+    // The target backs off past 7 blocks: the fuse runs back down to 0.
+    CreeperBrain fizzle;
+    for (int t = 0; t < 11; ++t) fizzle.tick(true, 4.0, true);
+    CHECK(fizzle.swell == 10);
+    for (int t = 0; t < 30; ++t) CHECK(!fizzle.tick(true, 64.0, true).explode);
+    CHECK(fizzle.swell == 0 && !fizzle.swelling);
+    // Swelling: it widens 40% and blinks white.
+    float h = 0, vy = 0;
+    creeperSwellScale(1.0f, h, vy);
+    CHECK(h > 1.35f && vy > 1.05f);
+    creeperSwellScale(0.0f, h, vy);
+    CHECK(h == 1.0f && vy == 1.0f);
+    CHECK(creeperFlashAlpha(0.15f) > 0.0f && creeperFlashAlpha(0.05f) == 0.0f);
+
+    // Models on their feet at about their heights.
+    MobPose pose;
+    pose.position = Vec3d{0, 64, 0};
+    float minY, maxY;
+    size_t quads;
+    mobBounds(MobType::Skeleton, pose, minY, maxY, quads);
+    CHECK(quads > 42 && std::fabs(minY - 64.0f) < 0.15f && maxY > 65.9f && maxY < 66.2f);  // + the bow
+    mobBounds(MobType::WitherSkeleton, pose, minY, maxY, quads);
+    CHECK(quads > 42 && maxY > 66.3f && maxY < 66.7f);  // scaled 1.2
+    mobBounds(MobType::Creeper, pose, minY, maxY, quads);
+    CHECK(quads == 36 && std::fabs(minY - 64.0f) < 0.01f && maxY > 65.6f && maxY < 65.8f);
+    pose.swelling = 1.0f;
+    float swollenMin, swollenMax;
+    mobBounds(MobType::Creeper, pose, swollenMin, swollenMax, quads);
+    CHECK(swollenMax > maxY + 0.1f);
+    pose.swelling = 0.15f;
+    CHECK(mobWhiteOverlay(MobType::Creeper, pose) > 0.0f && mobWhiteOverlay(MobType::Zombie, pose) == 0.0f);
+    pose.swelling = 0.0f;
+    // Vindicator: arms folded (9 boxes) until it's aggressive (8 boxes plus the axe).
+    mobBounds(MobType::Vindicator, pose, minY, maxY, quads);
+    CHECK(quads == 54 && maxY > 65.8f && maxY < 66.0f);
+    pose.aggressive = true;
+    mobBounds(MobType::Vindicator, pose, minY, maxY, quads);
+    CHECK(quads > 48 && quads != 54);
+}
+
+static void testRavager() {
+    const MobStats& r = mobStats(MobType::Ravager);
+    CHECK(r.maxHealth == 100 && r.attackDamage == 12 && r.width == 1.95f && r.height == 2.2f);
+    // RavagerEntity.AttackGoal: (width - 0.1) in the reach, so a 3.8-block bite against a player.
+    CHECK(std::fabs(mobMeleeReachSqr(MobType::Ravager, 0.6f) - (1.85 * 2 * 1.85 * 2 + 0.6)) < 1e-4);
+    CHECK(mobMeleeReachSqr(MobType::Zombie, 0.6f) == meleeReachSqr(0.6f, 0.6f));
+    // It speeds up to 0.35 with a target: about 5.4 blocks a second.
+    CHECK(std::fabs(mobGroundSpeed(r.targetSpeed, 1.0f) * 20.0f - 5.4f) < 0.05f);
+    // Knockback: 0.4 from the hit plus half of ATTACK_KNOCKBACK 1.5; a zombie has none of its own.
+    CHECK(std::fabs(mobHitKnockback(MobType::Ravager) - 1.15f) < 1e-6f && std::fabs(mobHitKnockback(MobType::Zombie) - 0.4f) < 1e-6f);
+    // strongKnockback falls off with the square of the distance.
+    const Vec3d kb = ravagerStrongKnockback(2.0, 0.0);
+    CHECK(std::fabs(kb.x - 2.0) < 1e-9 && kb.y == 0.2 && kb.z == 0.0);
+
+    // A bite holds it still for 10 ticks.
+    RavagerBrain brain;
+    brain.bite();
+    int still = 0;
+    while (brain.immobile()) { brain.tick(); ++still; }
+    CHECK(still == 10 && !brain.blind());
+    // Blocked: a roll over 0.5 just knocks the blocker back; under, a 40-tick stun, then a roar whose
+    // blast comes 10 ticks in, at tick 50.
+    CHECK(!brain.blocked(0.7) && brain.stunnedTick == 0);
+    CHECK(brain.blocked(0.2) && brain.blind());
+    int roarAt = -1, t = 0;
+    while (brain.immobile()) { ++t; if (brain.tick()) roarAt = t; }
+    CHECK(roarAt == 50 && t == 60 && !brain.blind());
+
+    // The model: twelve boxes standing on its feet, about 2.2 blocks tall to the top of its head.
+    MobPose pose;
+    pose.position = Vec3d{0, 64, 0};
+    std::vector<Quad> quads;
+    appendMobQuads(MobType::Ravager, pose, quads);
+    CHECK(quads.size() == 72);
+    float minY = 1e9f, maxY = -1e9f, minZ = 1e9f, maxZ = -1e9f;
+    for (const Quad& q : quads)
+        for (const MeshVertex& v : q.v) {
+            minY = std::min(minY, v.y); maxY = std::max(maxY, v.y);
+            minZ = std::min(minZ, v.z); maxZ = std::max(maxZ, v.z);
+            CHECK(q.texture == Texture::Ravager);
+        }
+    CHECK(std::fabs(minY - 64.0f) < 0.01f);
+    CHECK(maxY > 64.0f + 2.1f && maxY < 64.0f + 2.7f);
+    // Facing south (yaw 0, +Z): the head sticks out further in front than the tail behind.
+    CHECK(maxZ > -minZ);
+    // A bite lunges the head forward.
+    pose.attackTicks = 5.0f;
+    std::vector<Quad> biting;
+    appendMobQuads(MobType::Ravager, pose, biting);
+    float bitingMaxZ = -1e9f;
+    for (const Quad& q : biting) for (const MeshVertex& v : q.v) bitingMaxZ = std::max(bitingMaxZ, v.z);
+    CHECK(bitingMaxZ > maxZ + 0.3f);
+}
+
 static void testMobs() {
     // Attributes (ZombieEntity.registerAttributes, EntityType.ZOMBIE).
     const MobStats& zombie = mobStats(MobType::Zombie);
@@ -1272,6 +1418,8 @@ int main() {
     testHud();
     testEntityModels();
     testMobs();
+    testRavager();
+    testSkeletonCreeperVindicator();
     testCooldownOverlay();
     std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);
     return g_failures == 0 ? 0 : 1;

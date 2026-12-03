@@ -561,6 +561,13 @@ const char* spriteMaskName(Texture t) {
         case Texture::ItemFireChargeRed: return "fire_charge_red";
         case Texture::ItemFireChargeBlu: return "fire_charge_blu";
         case Texture::ItemZombieSpawnEgg: return "zombie_spawn_egg";
+        case Texture::ItemRavagerSpawnEgg: return "ravager_spawn_egg";
+        case Texture::ItemSkeletonSpawnEgg: return "skeleton_spawn_egg";
+        case Texture::ItemWitherSkeletonSpawnEgg: return "wither_skeleton_spawn_egg";
+        case Texture::ItemCreeperSpawnEgg: return "creeper_spawn_egg";
+        case Texture::ItemVindicatorSpawnEgg: return "vindicator_spawn_egg";
+        case Texture::ItemStoneSword: return "stone_sword";
+        case Texture::ItemIronAxe: return "iron_axe";
         default: return nullptr;
     }
 }
@@ -629,6 +636,10 @@ V3 moveV(V3 v, float x, float y, float z) { return {v.x + x, v.y + y, v.z + z}; 
 
 }  // namespace
 
+void appendItemSpriteQuads(Texture texture, std::vector<Quad>& out) {
+    appendSprite(texture, out);
+}
+
 void setSpriteMask(const std::string& name, int width, int height, const std::vector<unsigned char>& opaque) {
     SpriteMask m;
     m.w = width;
@@ -657,6 +668,11 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
         case HeldItem::EnderPearl: appendSprite(Texture::ItemEnderPearl, quads); break;
         case HeldItem::FireCharge: appendSprite(fireChargeTexture(teamColor), quads); break;
         case HeldItem::SpawnEggZombie: appendSprite(Texture::ItemZombieSpawnEgg, quads); break;
+        case HeldItem::SpawnEggRavager: appendSprite(Texture::ItemRavagerSpawnEgg, quads); break;
+        case HeldItem::SpawnEggSkeleton: appendSprite(Texture::ItemSkeletonSpawnEgg, quads); break;
+        case HeldItem::SpawnEggWitherSkeleton: appendSprite(Texture::ItemWitherSkeletonSpawnEgg, quads); break;
+        case HeldItem::SpawnEggCreeper: appendSprite(Texture::ItemCreeperSpawnEgg, quads); break;
+        case HeldItem::SpawnEggVindicator: appendSprite(Texture::ItemVindicatorSpawnEgg, quads); break;
         case HeldItem::Bow: {
             // bow.json overrides: pull >= 0.65 -> pulling_1, >= 0.9 -> pulling_2 (BowItem.getPowerForTime).
             Texture t = Texture::ItemBow;

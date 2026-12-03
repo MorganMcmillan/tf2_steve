@@ -1,5 +1,7 @@
 #include "steve/mobs.h"
 
+#include "steve/entity_models.h"
+
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -15,14 +17,19 @@ constexpr float kDegToRad = kPi / 180.0f;
 // defaults: 20 health, 2 damage, 16 follow range) and EntityType sizes. Eye heights are the
 // entity's getStandingEyeHeight, or 0.85 of the height. Egg colours are SpawnEggItem's.
 const MobStats kMobStats[static_cast<int>(MobType::Count)] = {
-    // name               hp   dmg  speed  range armor  w     h     eye    scale   egg 1     egg 2
-    {"zombie",          20,  3,   0.23f, 35,   2,   0.6f, 1.95f, 1.74f,  1.0f,   44975,    7969893},
-    {"skeleton",        20,  2,   0.25f, 16,   0,   0.6f, 1.99f, 1.74f,  1.0f,   12698049, 4802889},
-    {"wither_skeleton", 20,  4,   0.25f, 16,   0,   0.7f, 2.4f,  2.1f,   1.2f,   1315860,  4672845},
-    {"creeper",         20,  2,   0.25f, 16,   0,   0.6f, 1.7f,  1.445f, 1.0f,   894731,   0},
-    {"vindicator",      24,  5,   0.35f, 12,   0,   0.6f, 1.95f, 1.6575f, 0.9375f, 9804699, 2580065},
-    {"ravager",         100, 12,  0.3f,  32,   0,   1.95f, 2.2f, 1.87f,  1.0f,   7697520,  5984329},
-    {"ghast",           10,  6,   0.7f,  100,  0,   4.0f, 4.0f,  2.6f,   4.5f,   16382457, 12369084},
+// The last six columns: speed with a target (RavagerEntity.aiStep lerps to 0.35), maxUpStep,
+// getMaxHeadYRot, ATTACK_KNOCKBACK, the width in the melee reach (RavagerEntity.AttackGoal: 0.1 less) and
+// the attack goal's speed modifier (AbstractSkeletonEntity's melee goal: 1.2).
+// Damage includes the held weapon's modifier: the wither skeleton's stone sword (+4) and the vindicator's
+// iron axe (+8).
+    // name               hp   dmg  speed  range armor  w     h     eye    scale   egg 1     egg 2     tspeed step head kb    reach  chase
+    {"zombie",          20,  3,   0.23f, 35,   2,   0.6f, 1.95f, 1.74f,  1.0f,   44975,    7969893,  0.23f, 0.6f, 75, 0.0f, 0.6f,  1.0f},
+    {"skeleton",        20,  2,   0.25f, 16,   0,   0.6f, 1.99f, 1.74f,  1.0f,   12698049, 4802889,  0.25f, 0.6f, 75, 0.0f, 0.6f,  1.0f},
+    {"wither_skeleton", 20,  8,   0.25f, 16,   0,   0.7f, 2.4f,  2.1f,   1.2f,   1315860,  4672845,  0.25f, 0.6f, 75, 0.0f, 0.7f,  1.2f},
+    {"creeper",         20,  2,   0.25f, 16,   0,   0.6f, 1.7f,  1.445f, 1.0f,   894731,   0,        0.25f, 0.6f, 75, 0.0f, 0.6f,  1.0f},
+    {"vindicator",      24,  13,  0.35f, 12,   0,   0.6f, 1.95f, 1.6575f, 0.9375f, 9804699, 2580065, 0.35f, 0.6f, 75, 0.0f, 0.6f, 1.0f},
+    {"ravager",         100, 12,  0.3f,  32,   0,   1.95f, 2.2f, 1.87f,  1.0f,   7697520,  5984329,  0.35f, 1.0f, 45, 1.5f, 1.85f, 1.0f},
+    {"ghast",           10,  6,   0.7f,  100,  0,   4.0f, 4.0f,  2.6f,   4.5f,   16382457, 12369084, 0.7f,  0.6f, 75, 0.0f, 4.0f,  1.0f},
 };
 
 struct V3 {
@@ -72,9 +79,22 @@ struct Placement {
     float texW, texH;
     Texture texture;
     DyeColor color;
+    float stretchXZ = 1.0f, stretchY = 1.0f;  // the creeper's swell (CreeperRenderer.scale)
 };
 
-void appendCuboid(const Cuboid& c, const Part& part, const Placement& pl, std::vector<Quad>& out) {
+// A point in model space (blocks, y down) to grid space: LivingRenderer's scale(-1, -1, 1), the renderer's
+// scale and translate(0, -1.501, 0), then the death topple and the body's yaw.
+V3 placeModelPoint(V3 m, const Placement& pl) {
+    m = {-m.x * pl.scale * pl.stretchXZ, (1.501f - m.y) * pl.scale * pl.stretchY, m.z * pl.scale * pl.stretchXZ};
+    if (pl.deathAngle != 0.0f) m = rotateRad(m, Axis::Z, pl.deathAngle * kDegToRad);
+    m = rotateRad(m, Axis::Y, (180.0f - pl.bodyYaw) * kDegToRad);
+    m.y += pl.yOffset;
+    return {static_cast<float>(pl.position.x) + m.x, static_cast<float>(pl.position.y) + m.y, static_cast<float>(pl.position.z) + m.z};
+}
+
+// `chain` is the part and its parents, outermost first (RendererModel.addChild): each applies its
+// own rotation and offset inside its parent's.
+void appendCuboid(const Cuboid& c, const Part* const* chain, int chainLength, const Placement& pl, std::vector<Quad>& out) {
     constexpr float kPx = 0.0625f;
     float x0 = c.x0 - c.inflate, y0 = c.y0 - c.inflate, z0 = c.z0 - c.inflate;
     float x1 = c.x0 + c.w + c.inflate, y1 = c.y0 + c.h + c.inflate, z1 = c.z0 + c.d + c.inflate;
@@ -102,16 +122,14 @@ void appendCuboid(const Cuboid& c, const Part& part, const Placement& pl, std::v
         for (int i = 0; i < 4; ++i) {
             // RendererModel.render: translate(point), rotate Z, Y, X, then the box, all in pixels * 1/16.
             V3 m{p[poly.idx[i]].x * kPx, p[poly.idx[i]].y * kPx, p[poly.idx[i]].z * kPx};
-            m = rotateRad(m, Axis::X, part.xRot);
-            m = rotateRad(m, Axis::Y, part.yRot);
-            m = rotateRad(m, Axis::Z, part.zRot);
-            m = {m.x + part.x * kPx, m.y + part.y * kPx, m.z + part.z * kPx};
-            m = {-m.x * pl.scale, (1.501f - m.y) * pl.scale, m.z * pl.scale};
-            if (pl.deathAngle != 0.0f) m = rotateRad(m, Axis::Z, pl.deathAngle * kDegToRad);
-            m = rotateRad(m, Axis::Y, (180.0f - pl.bodyYaw) * kDegToRad);
-            m.y += pl.yOffset;
-            world[i] = {static_cast<float>(pl.position.x) + m.x, static_cast<float>(pl.position.y) + m.y,
-                        static_cast<float>(pl.position.z) + m.z};
+            for (int k = chainLength - 1; k >= 0; --k) {
+                const Part& part = *chain[k];
+                m = rotateRad(m, Axis::X, part.xRot);
+                m = rotateRad(m, Axis::Y, part.yRot);
+                m = rotateRad(m, Axis::Z, part.zRot);
+                m = {m.x + part.x * kPx, m.y + part.y * kPx, m.z + part.z * kPx};
+            }
+            world[i] = placeModelPoint(m, pl);
             q.v[i] = MeshVertex{world[i].x, world[i].y, world[i].z, us[i], vs[i]};
         }
         q.texture = pl.texture;
@@ -123,6 +141,11 @@ void appendCuboid(const Cuboid& c, const Part& part, const Placement& pl, std::v
         q.block = block;
         out.push_back(q);
     }
+}
+
+void appendCuboid(const Cuboid& c, const Part& part, const Placement& pl, std::vector<Quad>& out) {
+    const Part* chain[1] = {&part};
+    appendCuboid(c, chain, 1, pl, out);
 }
 
 // LivingRenderer.setupRotations: the death topple, 90 degrees over sqrt((t - 1) / 20 * 1.6).
@@ -208,14 +231,251 @@ void zombieArms(const MobPose& pose, Biped& b) {
 }
 
 // BipedModel's boxes (old-style 64x32 layout: the left limbs mirror the right ones' texture).
-void appendBiped(const Biped& b, const Placement& pl, std::vector<Quad>& out) {
+// SkeletonModel swaps in 2-pixel-thin arms and legs.
+void appendBiped(const Biped& b, const Placement& pl, std::vector<Quad>& out, bool skeletonLimbs = false) {
     appendCuboid({0, 0, -4, -8, -4, 8, 8, 8, 0.0f, false}, b.head, pl, out);
     appendCuboid({32, 0, -4, -8, -4, 8, 8, 8, 0.5f, false}, b.hat, pl, out);
     appendCuboid({16, 16, -4, 0, -2, 8, 12, 4, 0.0f, false}, b.body, pl, out);
+    if (skeletonLimbs) {
+        appendCuboid({40, 16, -1, -2, -1, 2, 12, 2, 0.0f, false}, b.rightArm, pl, out);
+        appendCuboid({40, 16, -1, -2, -1, 2, 12, 2, 0.0f, true}, b.leftArm, pl, out);
+        appendCuboid({0, 16, -1, 0, -1, 2, 12, 2, 0.0f, false}, b.rightLeg, pl, out);
+        appendCuboid({0, 16, -1, 0, -1, 2, 12, 2, 0.0f, true}, b.leftLeg, pl, out);
+        return;
+    }
     appendCuboid({40, 16, -3, -2, -2, 4, 12, 4, 0.0f, false}, b.rightArm, pl, out);
     appendCuboid({40, 16, -1, -2, -2, 4, 12, 4, 0.0f, true}, b.leftArm, pl, out);
     appendCuboid({0, 16, -2, 0, -2, 4, 12, 4, 0.0f, false}, b.rightLeg, pl, out);
     appendCuboid({0, 16, -2, 0, -2, 4, 12, 4, 0.0f, true}, b.leftLeg, pl, out);
+}
+
+// --- Held weapons (HeldItemLayer.renderArmWithItem + the item model's thirdperson_righthand display) ---
+struct ItemDisplay {
+    float rx, ry, rz;  // degrees
+    float tx, ty, tz;  // pixels
+    float scale;
+};
+constexpr ItemDisplay kHandheldThirdPerson{0, -90, 55, 0, 4.0f, 0.5f, 0.85f};    // item/handheld.json
+constexpr ItemDisplay kBowThirdPerson{-80, 260, -40, -1, -2, 2.5f, 0.9f};        // item/bow.json
+
+// The item in the right hand. `handOffsetX` is SkeletonModel.translateToHand's 1-pixel nudge outward.
+void appendHeldItem(Texture texture, const ItemDisplay& d, const Part& arm, float handOffsetX, const Placement& pl,
+                    std::vector<Quad>& out) {
+    constexpr float kPx = 0.0625f;
+    std::vector<Quad> item;
+    appendItemSpriteQuads(texture, item);
+    const BlockPos block = BlockPos::containing(pl.position);
+    for (Quad q : item) {
+        V3 world[4];
+        for (int i = 0; i < 4; ++i) {
+            V3 m{q.v[i].x - 0.5f, q.v[i].y - 0.5f, q.v[i].z - 0.5f};  // ItemRenderer centres the model
+            // The display transform: scale, rotate X, Y, Z, translate.
+            m = {m.x * d.scale, m.y * d.scale, m.z * d.scale};
+            m = rotateRad(m, Axis::X, d.rx * kDegToRad);
+            m = rotateRad(m, Axis::Y, d.ry * kDegToRad);
+            m = rotateRad(m, Axis::Z, d.rz * kDegToRad);
+            m = {m.x + d.tx * kPx, m.y + d.ty * kPx, m.z + d.tz * kPx};
+            // HeldItemLayer: into the hand.
+            m = {m.x + kPx, m.y + 0.125f, m.z - 0.625f};
+            m = rotateRad(m, Axis::Y, kPi);
+            m = rotateRad(m, Axis::X, -kPi / 2.0f);
+            // translateToHand: the arm's own rotation and pivot.
+            m = rotateRad(m, Axis::X, arm.xRot);
+            m = rotateRad(m, Axis::Y, arm.yRot);
+            m = rotateRad(m, Axis::Z, arm.zRot);
+            m = {m.x + (arm.x + handOffsetX) * kPx, m.y + arm.y * kPx, m.z + arm.z * kPx};
+            world[i] = placeModelPoint(m, pl);
+            q.v[i].x = world[i].x;
+            q.v[i].y = world[i].y;
+            q.v[i].z = world[i].z;
+        }
+        q.color = DyeColor::White;
+        q.face = nearestFace(world);
+        q.shade = faceShade(q.face);
+        q.cutout = true;
+        q.doubleSided = true;
+        q.block = block;
+        out.push_back(q);
+    }
+}
+
+// --- SkeletonModel ---
+// The bow pose (BipedModel's BOW_AND_ARROW) while it has a target; the wither skeleton's sword arms
+// (SkeletonModel.setupAnim's aggressive, no-bow branch) while it fights.
+void appendSkeleton(const MobPose& pose, bool withBow, const Placement& pl, std::vector<Quad>& out) {
+    Biped b = bipedSetupAnim(pose);
+    b.rightLeg.x = -2.0f;
+    b.leftLeg.x = 2.0f;
+    if (withBow && pose.aggressive) {
+        b.rightArm.yRot = -0.1f + b.head.yRot;
+        b.leftArm.yRot = 0.1f + b.head.yRot + 0.4f;
+        b.rightArm.xRot = -kPi / 2.0f + b.head.xRot;
+        b.leftArm.xRot = -kPi / 2.0f + b.head.xRot;
+    } else if (!withBow && pose.aggressive) {
+        const float a = pose.attackAnim;
+        const float f = std::sin(a * kPi);
+        const float f1 = std::sin((1.0f - (1.0f - a) * (1.0f - a)) * kPi);
+        b.rightArm.zRot = 0.0f;
+        b.leftArm.zRot = 0.0f;
+        b.rightArm.yRot = -(0.1f - f * 0.6f);
+        b.leftArm.yRot = 0.1f - f * 0.6f;
+        b.rightArm.xRot = -kPi / 2.0f - (f * 1.2f - f1 * 0.4f);
+        b.leftArm.xRot = -kPi / 2.0f - (f * 1.2f - f1 * 0.4f);
+        b.rightArm.zRot += std::cos(pose.ageInTicks * 0.09f) * 0.05f + 0.05f;
+        b.leftArm.zRot -= std::cos(pose.ageInTicks * 0.09f) * 0.05f + 0.05f;
+        b.rightArm.xRot += std::sin(pose.ageInTicks * 0.067f) * 0.05f;
+        b.leftArm.xRot -= std::sin(pose.ageInTicks * 0.067f) * 0.05f;
+    }
+    appendBiped(b, pl, out, true);
+    if (withBow) {
+        // bow.json's pulling overrides: pull = ticks drawn / 20; >= 0.65 and >= 0.9 switch sprites.
+        Texture t = Texture::ItemBow;
+        if (pose.drawTicks >= 0.0f) {
+            const float pull = pose.drawTicks / 20.0f;
+            t = pull >= 0.9f ? Texture::ItemBowPulling2 : pull >= 0.65f ? Texture::ItemBowPulling1 : Texture::ItemBowPulling0;
+        }
+        appendHeldItem(t, kBowThirdPerson, b.rightArm, 1.0f, pl, out);
+    } else {
+        appendHeldItem(Texture::ItemStoneSword, kHandheldThirdPerson, b.rightArm, 1.0f, pl, out);
+    }
+}
+
+// --- CreeperModel ---
+void appendCreeper(const MobPose& pose, const Placement& pl, std::vector<Quad>& out) {
+    Part head, body, leg0, leg1, leg2, leg3;
+    head.y = 6;
+    head.yRot = pose.headYaw * kDegToRad;
+    head.xRot = pose.headPitch * kDegToRad;
+    body.y = 6;
+    const float ls = pose.limbSwing * 0.6662f, la = pose.limbSwingAmount;
+    leg0.x = -2; leg0.y = 18; leg0.z = 4;  leg0.xRot = std::cos(ls) * 1.4f * la;
+    leg1.x = 2;  leg1.y = 18; leg1.z = 4;  leg1.xRot = std::cos(ls + kPi) * 1.4f * la;
+    leg2.x = -2; leg2.y = 18; leg2.z = -4; leg2.xRot = std::cos(ls + kPi) * 1.4f * la;
+    leg3.x = 2;  leg3.y = 18; leg3.z = -4; leg3.xRot = std::cos(ls) * 1.4f * la;
+    appendCuboid({0, 0, -4, -8, -4, 8, 8, 8, 0.0f, false}, head, pl, out);
+    appendCuboid({16, 16, -4, 0, -2, 8, 12, 4, 0.0f, false}, body, pl, out);
+    appendCuboid({0, 16, -2, 0, -2, 4, 6, 4, 0.0f, false}, leg0, pl, out);
+    appendCuboid({0, 16, -2, 0, -2, 4, 6, 4, 0.0f, false}, leg1, pl, out);
+    appendCuboid({0, 16, -2, 0, -2, 4, 6, 4, 0.0f, false}, leg2, pl, out);
+    appendCuboid({0, 16, -2, 0, -2, 4, 6, 4, 0.0f, false}, leg3, pl, out);
+}
+
+// --- IllagerModel (the vindicator) ---
+// Arms folded (CROSSED) until it's after someone; then ATTACKING, axe raised in the right hand.
+void appendVindicator(const MobPose& pose, const Placement& pl, std::vector<Quad>& out) {
+    Part head, nose, body, arms, armsLeft, leftLeg, rightLeg, rightArm, leftArm;
+    head.yRot = pose.headYaw * kDegToRad;
+    head.xRot = pose.headPitch * kDegToRad;
+    nose.y = -2;
+    arms.y = 3; arms.z = -1; arms.xRot = -0.75f;
+    leftLeg.x = -2; leftLeg.y = 12;
+    rightLeg.x = 2; rightLeg.y = 12;
+    rightArm.x = -5; rightArm.y = 2;
+    leftArm.x = 5; leftArm.y = 2;
+    const float ls = pose.limbSwing * 0.6662f, la = pose.limbSwingAmount;
+    rightArm.xRot = std::cos(ls + kPi) * 2.0f * la * 0.5f;
+    leftArm.xRot = std::cos(ls) * 2.0f * la * 0.5f;
+    leftLeg.xRot = std::cos(ls) * 1.4f * la * 0.5f;
+    rightLeg.xRot = std::cos(ls + kPi) * 1.4f * la * 0.5f;
+    const bool attacking = pose.aggressive;
+    if (attacking) {
+        const float a = pose.attackAnim, age = pose.ageInTicks;
+        const float f = std::sin(a * kPi);
+        const float f1 = std::sin((1.0f - (1.0f - a) * (1.0f - a)) * kPi);
+        rightArm.zRot = 0.0f;
+        leftArm.zRot = 0.0f;
+        rightArm.yRot = kPi / 20.0f;
+        leftArm.yRot = -kPi / 20.0f;
+        rightArm.xRot = -1.8849558f + std::cos(age * 0.09f) * 0.15f + f * 2.2f - f1 * 0.4f;
+        leftArm.xRot = std::cos(age * 0.19f) * 0.5f + f * 1.2f - f1 * 0.4f;
+        rightArm.zRot += std::cos(age * 0.09f) * 0.05f + 0.05f;
+        leftArm.zRot -= std::cos(age * 0.09f) * 0.05f + 0.05f;
+        rightArm.xRot += std::sin(age * 0.067f) * 0.05f;
+        leftArm.xRot -= std::sin(age * 0.067f) * 0.05f;
+    }
+    const Part* noseChain[2] = {&head, &nose};
+    const Part* armsLeftChain[2] = {&arms, &armsLeft};
+    appendCuboid({0, 0, -4, -10, -4, 8, 10, 8, 0.0f, false}, head, pl, out);
+    appendCuboid({24, 0, -1, -1, -6, 2, 4, 2, 0.0f, false}, noseChain, 2, pl, out);
+    appendCuboid({16, 20, -4, 0, -3, 8, 12, 6, 0.0f, false}, body, pl, out);
+    appendCuboid({0, 38, -4, 0, -3, 8, 18, 6, 0.5f, false}, body, pl, out);
+    appendCuboid({0, 22, -2, 0, -2, 4, 12, 4, 0.0f, false}, leftLeg, pl, out);
+    appendCuboid({0, 22, -2, 0, -2, 4, 12, 4, 0.0f, true}, rightLeg, pl, out);
+    if (!attacking) {
+        appendCuboid({44, 22, -8, -2, -2, 4, 8, 4, 0.0f, false}, arms, pl, out);
+        appendCuboid({44, 22, 4, -2, -2, 4, 8, 4, 0.0f, true}, armsLeftChain, 2, pl, out);
+        appendCuboid({40, 38, -4, 2, -2, 8, 4, 4, 0.0f, false}, arms, pl, out);
+    } else {
+        appendCuboid({40, 46, -3, -2, -2, 4, 12, 4, 0.0f, false}, rightArm, pl, out);
+        appendCuboid({40, 46, -1, -2, -2, 4, 12, 4, 0.0f, true}, leftArm, pl, out);
+        // VindicatorRenderer's HeldItemLayer: the axe only while aggressive.
+        appendHeldItem(Texture::ItemIronAxe, kHandheldThirdPerson, rightArm, 0.0f, pl, out);
+    }
+}
+
+// --- RavagerModel ---
+// RavagerModel.triangleWave.
+float triangleWave(float x, float period) {
+    return (std::fabs(std::fmod(x, period) - period * 0.5f) - period * 0.25f) / (period * 0.25f);
+}
+
+void appendRavager(const MobPose& pose, const Placement& pl, std::vector<Quad>& out) {
+    Part neck, head, hornR, hornL, mouth, body, leg0, leg1, leg2, leg3;
+    // setupAnim.
+    head.x = 0; head.y = 16; head.z = -17;
+    head.xRot = pose.headPitch * kDegToRad;
+    head.yRot = pose.headYaw * kDegToRad;
+    hornR.x = -10; hornR.y = -14; hornR.z = -8; hornR.xRot = 1.0995574f;
+    hornL.x = 8; hornL.y = -14; hornL.z = -8; hornL.xRot = 1.0995574f;
+    mouth.x = 0; mouth.y = -2; mouth.z = 2;
+    body.x = 0; body.y = 1; body.z = 2; body.xRot = kPi / 2.0f;
+    const float legSwing = 0.4f * pose.limbSwingAmount, ls = pose.limbSwing * 0.6662f;
+    leg0.x = -8; leg0.y = -13; leg0.z = 18; leg0.xRot = std::cos(ls) * legSwing;
+    leg1.x = 8;  leg1.y = -13; leg1.z = 18; leg1.xRot = std::cos(ls + kPi) * legSwing;
+    leg2.x = -8; leg2.y = -13; leg2.z = -5; leg2.xRot = std::cos(ls + kPi) * legSwing;
+    leg3.x = 8;  leg3.y = -13; leg3.z = -5; leg3.xRot = std::cos(ls) * legSwing;
+
+    // prepareMobModel: the neck lunges and the jaw opens for a bite; stunned, the head hangs and
+    // shakes; roaring, the jaw opens wide.
+    const bool stunned = pose.stunnedTicks > 0.0f;
+    neck.xRot = stunned ? 0.21991149f : 0.0f;
+    if (pose.attackTicks > 0.0f) {
+        const float t = pose.attackTicks;
+        const float wave = (1.0f + triangleWave(t, 10.0f)) * 0.5f;
+        const float lunge = wave * wave * wave * 12.0f;
+        neck.z = -6.5f + lunge;
+        neck.y = -7.0f - lunge * std::sin(neck.xRot);
+        if (t > 5.0f) mouth.xRot = std::sin((t - 4.0f) / 4.0f) * kPi * 0.4f;
+        else mouth.xRot = (kPi / 20.0f) * std::sin(kPi * t / 10.0f);
+    } else {
+        neck.x = 0.0f;
+        neck.y = -7.0f + std::sin(neck.xRot);
+        neck.z = 5.5f;
+        mouth.xRot = kPi * (stunned ? 0.05f : 0.01f);
+        if (stunned) {
+            neck.x = static_cast<float>(std::sin(pose.stunnedTicks / 40.0 * 10.0)) * 3.0f;
+        } else if (pose.roarTicks > 0.0f) {
+            mouth.xRot = (kPi / 2.0f) * std::sin((20.0f - pose.roarTicks) / 20.0f * kPi * 0.25f);
+        }
+    }
+
+    const Part* neckChain[1] = {&neck};
+    const Part* headChain[2] = {&neck, &head};
+    const Part* hornRChain[3] = {&neck, &head, &hornR};
+    const Part* hornLChain[3] = {&neck, &head, &hornL};
+    const Part* mouthChain[3] = {&neck, &head, &mouth};
+    appendCuboid({68, 73, -5, -1, -18, 10, 10, 18, 0.0f, false}, neckChain, 1, pl, out);
+    appendCuboid({0, 0, -8, -20, -14, 16, 20, 16, 0.0f, false}, headChain, 2, pl, out);
+    appendCuboid({0, 0, -2, -6, -18, 4, 8, 4, 0.0f, false}, headChain, 2, pl, out);
+    appendCuboid({74, 55, 0, -14, -2, 2, 14, 4, 0.0f, false}, hornRChain, 3, pl, out);
+    appendCuboid({74, 55, 0, -14, -2, 2, 14, 4, 0.0f, true}, hornLChain, 3, pl, out);
+    appendCuboid({0, 36, -8, 0, -16, 16, 3, 16, 0.0f, false}, mouthChain, 3, pl, out);
+    appendCuboid({0, 55, -7, -10, -7, 14, 16, 20, 0.0f, false}, body, pl, out);
+    appendCuboid({0, 91, -6, 6, -7, 12, 13, 18, 0.0f, false}, body, pl, out);
+    appendCuboid({96, 0, -4, 0, -4, 8, 37, 8, 0.0f, false}, leg0, pl, out);
+    appendCuboid({96, 0, -4, 0, -4, 8, 37, 8, 0.0f, true}, leg1, pl, out);
+    appendCuboid({64, 0, -4, 0, -4, 8, 37, 8, 0.0f, false}, leg2, pl, out);
+    appendCuboid({64, 0, -4, 0, -4, 8, 37, 8, 0.0f, true}, leg3, pl, out);
 }
 
 }  // namespace
@@ -238,6 +498,156 @@ float mobTf2Scale(int steveMaxHealth) {
 
 double meleeReachSqr(float mobWidth, float targetWidth) {
     return static_cast<double>(mobWidth * 2.0f * mobWidth * 2.0f + targetWidth);
+}
+
+float mobBowPowerForTime(int ticksDrawn) {
+    float f = static_cast<float>(ticksDrawn) / 20.0f;
+    f = (f * f + f * 2.0f) / 3.0f;
+    return f > 1.0f ? 1.0f : f;
+}
+
+BowBrain::Result BowBrain::tick(double distSqr, bool canSee, float rollA, float rollB) {
+    Result r;
+    // LivingEntity.updatingUsingItem runs before the goals: one more tick of the draw.
+    if (useTicks >= 0) ++useTicks;
+    const bool seen = seeTime > 0;
+    if (canSee != seen) seeTime = 0;
+    if (canSee) ++seeTime; else --seeTime;
+
+    const double radiusSqr = static_cast<double>(kAttackRadius) * kAttackRadius;
+    if (distSqr <= radiusSqr && seeTime >= 20) {
+        ++strafingTime;  // getNavigation().stop()
+    } else {
+        r.moveToTarget = true;
+        strafingTime = -1;
+    }
+    if (strafingTime >= 20) {
+        if (rollA < 0.3f) strafingClockwise = !strafingClockwise;
+        if (rollB < 0.3f) strafingBackwards = !strafingBackwards;
+        strafingTime = 0;
+    }
+    if (strafingTime > -1) {
+        if (distSqr > radiusSqr * 0.75) strafingBackwards = false;
+        else if (distSqr < radiusSqr * 0.25) strafingBackwards = true;
+        r.strafe = true;
+        r.strafeForward = strafingBackwards ? -0.5f : 0.5f;
+        r.strafeRight = strafingClockwise ? 0.5f : -0.5f;
+    }
+
+    if (useTicks >= 0) {
+        if (!canSee && seeTime < -60) {
+            useTicks = -1;  // stopUsingItem
+        } else if (canSee && useTicks >= 20) {
+            r.shoot = true;
+            r.power = mobBowPowerForTime(useTicks);
+            useTicks = -1;
+            attackTime = kAttackInterval;
+        }
+    } else if (--attackTime <= 0 && seeTime >= -60) {
+        useTicks = 0;  // startUsingItem
+    }
+    return r;
+}
+
+void BowBrain::stop() {
+    seeTime = 0;
+    attackTime = -1;
+    useTicks = -1;
+    strafingTime = -1;
+}
+
+Vec3d skeletonArrowVelocity(const Vec3d& from, const Vec3d& targetFeet, double targetHeight, JavaRandom& random) {
+    const double dx = targetFeet.x - from.x;
+    const double dy = targetFeet.y + targetHeight / 3.0 - from.y;
+    const double dz = targetFeet.z - from.z;
+    const double horizontal = std::sqrt(dx * dx + dz * dz);
+    // AbstractArrowEntity.shoot(x, y + horizontal * 0.2, z, 1.6, 6): normalise, scatter, scale.
+    double x = dx, y = dy + horizontal * 0.2, z = dz;
+    const double len = std::sqrt(x * x + y * y + z * z);
+    if (len > 0.0) { x /= len; y /= len; z /= len; }
+    constexpr double kInaccuracy = 6.0, kVelocity = 1.6;
+    x += random.nextGaussian() * 0.0075 * kInaccuracy;
+    y += random.nextGaussian() * 0.0075 * kInaccuracy;
+    z += random.nextGaussian() * 0.0075 * kInaccuracy;
+    return Vec3d{x * kVelocity, y * kVelocity, z * kVelocity};
+}
+
+double skeletonArrowBaseDamage(float power, JavaRandom& random) {
+    return power * 2.0 + random.nextGaussian() * 0.25 + 2 * 0.11;
+}
+
+CreeperBrain::Result CreeperBrain::tick(bool hasTarget, double distSqr, bool canSee) {
+    Result r;
+    // CreeperEntity.tick: the fuse moves by the direction the goal set last tick.
+    oldSwell = swell;
+    if (swellDir > 0 && swell == 0) r.primed = true;
+    swell += swellDir;
+    if (swell < 0) swell = 0;
+    if (swell >= kMaxSwell) {
+        swell = kMaxSwell;
+        r.explode = true;
+        return r;
+    }
+    // CreeperSwellGoal: runs while the fuse is going up or a target is within 3 blocks.
+    swelling = swellDir > 0 || (hasTarget && distSqr < 9.0);
+    if (swelling) swellDir = (!hasTarget || distSqr > 49.0 || !canSee) ? -1 : 1;
+    return r;
+}
+
+float CreeperBrain::swellingAt(float partialTick) const {
+    return (oldSwell + (swell - oldSwell) * partialTick) / static_cast<float>(kMaxSwell - 2);
+}
+
+void creeperSwellScale(float swelling, float& horizontal, float& vertical) {
+    const float wobble = 1.0f + std::sin(swelling * 100.0f) * swelling * 0.01f;
+    float f = std::min(std::max(swelling, 0.0f), 1.0f);
+    f *= f;
+    f *= f;
+    horizontal = (1.0f + f * 0.4f) * wobble;
+    vertical = (1.0f + f * 0.1f) / wobble;
+}
+
+float creeperFlashAlpha(float swelling) {
+    if (static_cast<int>(swelling * 10.0f) % 2 == 0) return 0.0f;
+    int a = static_cast<int>(swelling * 0.2f * 255.0f);
+    a = std::min(std::max(a, 0), 255);
+    return static_cast<float>(a | 0x30) / 255.0f;  // | 822083583 (0x30FFFFFF): never fainter than 0x30
+}
+
+float mobWhiteOverlay(MobType type, const MobPose& pose) {
+    return type == MobType::Creeper && pose.deathTicks < 0.0f ? creeperFlashAlpha(pose.swelling) : 0.0f;
+}
+
+float mobHitKnockback(MobType type) {
+    return 0.4f + mobStats(type).attackKnockback * 0.5f;
+}
+
+bool RavagerBrain::blocked(double stunRoll) {
+    if (stunRoll < 0.5) {
+        stunnedTick = kStunTicks;
+        return true;
+    }
+    return false;
+}
+
+bool RavagerBrain::tick() {
+    // RavagerEntity.aiStep (alive): roar, attack and stun counters.
+    bool roared = false;
+    if (roarTick > 0) {
+        --roarTick;
+        if (roarTick == kRoarAt) roared = true;
+    }
+    if (attackTick > 0) --attackTick;
+    if (stunnedTick > 0) {
+        --stunnedTick;
+        if (stunnedTick == 0) roarTick = kRoarTicks;  // with RAVAGER_ROAR
+    }
+    return roared;
+}
+
+Vec3d ravagerStrongKnockback(double dx, double dz) {
+    const double d = std::max(dx * dx + dz * dz, 0.001);
+    return Vec3d{dx / d * 4.0, 0.2, dz / d * 4.0};
 }
 
 float damageAfterArmor(float damage, float armor) {
@@ -323,6 +733,41 @@ void appendMobQuads(MobType type, const MobPose& pose, std::vector<Quad>& out) {
             Biped b = bipedSetupAnim(pose);
             zombieArms(pose, b);
             appendBiped(b, pl, out);
+            break;
+        }
+        case MobType::Skeleton:
+        case MobType::WitherSkeleton: {
+            const bool wither = type == MobType::WitherSkeleton;
+            pl.texture = wither ? Texture::WitherSkeleton : Texture::Skeleton;
+            pl.texW = 64;
+            pl.texH = 32;
+            applyDeath(pose.deathTicks, stats.width * 0.5f, pl);
+            appendSkeleton(pose, !wither, pl, out);
+            break;
+        }
+        case MobType::Creeper: {
+            pl.texture = Texture::Creeper;
+            pl.texW = 64;
+            pl.texH = 32;
+            creeperSwellScale(pose.swelling, pl.stretchXZ, pl.stretchY);
+            applyDeath(pose.deathTicks, stats.width * 0.5f, pl);
+            appendCreeper(pose, pl, out);
+            break;
+        }
+        case MobType::Vindicator: {
+            pl.texture = Texture::Vindicator;
+            pl.texW = 64;
+            pl.texH = 64;
+            applyDeath(pose.deathTicks, stats.width * 0.5f, pl);
+            appendVindicator(pose, pl, out);
+            break;
+        }
+        case MobType::Ravager: {
+            pl.texture = Texture::Ravager;
+            pl.texW = 128;
+            pl.texH = 128;
+            applyDeath(pose.deathTicks, stats.width * 0.5f, pl);
+            appendRavager(pose, pl, out);
             break;
         }
         default:

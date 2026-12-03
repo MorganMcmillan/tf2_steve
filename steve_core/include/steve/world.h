@@ -52,6 +52,7 @@ struct Explosion {
     Vec3d center;
     float radius = 4.0f;  // TNTEntity.explode: 4.0
     BlockOwner owner;     // who the damage is credited to
+    float damageScale = 0;  // the engine's damage per half-heart for this blast; 0 = its default (TNT's)
     std::vector<BlockPos> toBlow;
 };
 
@@ -283,7 +284,8 @@ public:
     std::vector<PrimedTnt>& primedTnt() { return tnt_; }
     const std::vector<PrimedTnt>& primedTnt() const { return tnt_; }
     // World.explode(..., Explosion.Mode.BREAK)
-    void explode(const Vec3d& center, float radius, const BlockOwner& owner);
+    // damageScale: see Explosion::damageScale (a creeper's blast hits like a mob, not like TNT).
+    void explode(const Vec3d& center, float radius, const BlockOwner& owner, float damageScale = 0.0f);
     // Explosion.getSeenPercent: fraction of sample points on `box` with a clear
     // line to `center`, through Steve's blocks and world brushes.
     float seenPercent(const Vec3d& center, const AABB& box) const;

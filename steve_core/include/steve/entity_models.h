@@ -69,8 +69,9 @@ void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::ve
 // RailUp / RailDown are rails that extend a run one block up or down (placement.h RailSlope).
 // Later items are added at the end: the HUD sizes its icon table from the last one (hud_steve.cpp).
 enum class HeldItem { Wool, Rail, Tnt, FlintAndSteel, Minecart, Sword, Bow, Crossbow, Rod, RailUp, RailDown, EnderPearl, FireCharge,
-                      SpawnEggZombie };
-constexpr int kHeldItemCount = static_cast<int>(HeldItem::SpawnEggZombie) + 1;
+                      SpawnEggZombie, SpawnEggRavager, SpawnEggSkeleton, SpawnEggWitherSkeleton, SpawnEggCreeper,
+                      SpawnEggVindicator };
+constexpr int kHeldItemCount = static_cast<int>(HeldItem::SpawnEggVindicator) + 1;
 struct HeldPose {
     float swingProgress = 0;  // 0..1 through a swing
     float equipProgress = 0;  // 0 raised .. 1 lowered
@@ -83,6 +84,9 @@ void setSpriteMask(const std::string& name, int width, int height, const std::ve
 // View space like appendFirstPersonArmQuads. Bows and crossbows switch to their pulling sprites and
 // take the "using item" pose while drawing.
 void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose, std::vector<Quad>& out);
+// A generated item model (the sprite as a thin slab, extruded with its mask) in 0..1 model space, for
+// callers that place it themselves (mobs.h's held weapons).
+void appendItemSpriteQuads(Texture texture, std::vector<Quad>& out);
 
 // --- Arrow (ArrowRenderer) ---
 // yaw is Minecraft's arrow yaw (atan2(x, z) of its motion, degrees) and pitch is atan2(y, horizontal)

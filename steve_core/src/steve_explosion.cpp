@@ -67,11 +67,12 @@ void SteveWorld::tickTnt() {
     tnt_.erase(std::remove_if(tnt_.begin(), tnt_.end(), [](const PrimedTnt& t) { return t.removed; }), tnt_.end());
 }
 
-void SteveWorld::explode(const Vec3d& center, float radius, const BlockOwner& owner) {
+void SteveWorld::explode(const Vec3d& center, float radius, const BlockOwner& owner, float damageScale) {
     Explosion e;
     e.center = center;
     e.radius = radius;
     e.owner = owner;
+    e.damageScale = damageScale;
     explosionFindBlocks(e);
     explosionPushEntities(e);
     hooks_.onExplosion(*this, e);

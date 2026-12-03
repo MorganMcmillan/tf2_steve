@@ -39,6 +39,11 @@ TEXTURES = {
     "fire_1": "assets/minecraft/textures/block/fire_1.png",
     "fire_charge": "assets/minecraft/textures/item/fire_charge.png",
     "zombie": "assets/minecraft/textures/entity/zombie/zombie.png",
+    "ravager": "assets/minecraft/textures/entity/illager/ravager.png",
+    "skeleton": "assets/minecraft/textures/entity/skeleton/skeleton.png",
+    "wither_skeleton": "assets/minecraft/textures/entity/skeleton/wither_skeleton.png",
+    "creeper": "assets/minecraft/textures/entity/creeper/creeper.png",
+    "vindicator": "assets/minecraft/textures/entity/illager/vindicator.png",
 }
 
 
@@ -83,6 +88,76 @@ def zombie_red(x, y, h, s, v):
     if h >= 215:  # trousers
         return (4, 0.75, v * 0.78)
     return (-(h - 180) * 0.3, s * 0.95, v * 0.98)
+
+
+# The ravager's metal trim (bands, rings, the saddle's chains) is a pale grey-teal
+# (~175-185 deg, saturation 0.15-0.4) on a brown-grey hide. Both teams move the
+# trim and roughly double its saturation so it reads as a team colour: RED to
+# red, BLU to TF2's blue. The hide, the orange saddle and the eyes are left alone.
+def ravager_red(x, y, h, s, v):
+    if s < 0.1 or not (150 <= h <= 210):
+        return None
+    return (2, min(1.0, s * 2.2 + 0.1), v * 0.95)
+
+
+def ravager_blu(x, y, h, s, v):
+    if s < 0.1 or not (150 <= h <= 210):
+        return None
+    return (207, min(1.0, s * 2.0 + 0.1), v)
+
+
+# Skeletons are bare bone with no colour of their own, so each team tints the
+# bones: a pale wash on the skeleton (stronger on the light bone than in the
+# dark sockets), a deeper one on the near-black wither skeleton.
+def skeleton_red(x, y, h, s, v):
+    return (2, 0.28 * v, v)
+
+
+def skeleton_blu(x, y, h, s, v):
+    return (207, 0.32 * v, v)
+
+
+def wither_skeleton_red(x, y, h, s, v):
+    return None if v < 0.06 else (2, 0.6, min(1.0, v * 1.25))
+
+
+def wither_skeleton_blu(x, y, h, s, v):
+    return None if v < 0.06 else (212, 0.55, min(1.0, v * 1.3))
+
+
+# The creeper is all green (~70-160 deg); both teams move the green to their
+# colour, keeping its mottling. The black face isn't saturated and stays.
+def creeper_red(x, y, h, s, v):
+    if s < 0.2 or not (60 <= h <= 170):
+        return None
+    return (2 + (h - 115) * 0.25, s, v * 0.95)
+
+
+def creeper_blu(x, y, h, s, v):
+    if s < 0.2 or not (60 <= h <= 170):
+        return None
+    return (207 + (h - 115) * 0.25, s, v)
+
+
+# The vindicator wears teal trousers (~185 deg) and a red-brown coat (the body
+# box, u 16-44, v 20-38). RED moves the trousers to red; BLU moves them to TF2's
+# blue and the coat to a dark blue. The robe, arms and grey skin stay.
+def _vindicator_coat(x, y, h, s):
+    return 16 <= x < 44 and 20 <= y < 38 and s > 0.15 and (h <= 40 or h >= 320)
+
+
+def vindicator_red(x, y, h, s, v):
+    if y >= 20 and s > 0.15 and 150 <= h <= 215:  # not the head (its eyes are teal too)
+        return (2, min(1.0, s * 1.3), v)
+    return None
+
+
+def vindicator_blu(x, y, h, s, v):
+    if y >= 20 and s > 0.15 and 150 <= h <= 215:
+        return (207, min(1.0, s * 1.3), v)
+    if _vindicator_coat(x, y, h, s):
+        return (218, s, v)
+    return None
 
 
 # --- TNT: RED -> BLU ----------------------------------------------------------
@@ -172,6 +247,11 @@ def main() -> None:
     results["fire_charge_red"] = recolor(tex["fire_charge"], fire_charge_red)
     results["fire_charge_blu"] = recolor(tex["fire_charge"], fire_charge_blu)
     results["zombie_red"] = recolor(tex["zombie"], zombie_red)
+    results["ravager_red"] = recolor(tex["ravager"], ravager_red)
+    results["ravager_blu"] = recolor(tex["ravager"], ravager_blu)
+    for mob in ("skeleton", "wither_skeleton", "creeper", "vindicator"):
+        results[f"{mob}_red"] = recolor(tex[mob], globals()[f"{mob}_red"])
+        results[f"{mob}_blu"] = recolor(tex[mob], globals()[f"{mob}_blu"])
 
     for name, img in results.items():
         base, team = name.rsplit("_", 1)
@@ -193,6 +273,9 @@ def main() -> None:
     sheets.append(("fire charge  orig | RED | BLU",
                    [tex["fire_charge"], results["fire_charge_red"], results["fire_charge_blu"]]))
     sheets.append(("zombie  BLU(orig) | RED", [tex["zombie"], results["zombie_red"]]))
+    sheets.append(("ravager  orig | RED | BLU", [tex["ravager"], results["ravager_red"], results["ravager_blu"]]))
+    for mob in ("skeleton", "wither_skeleton", "creeper", "vindicator"):
+        sheets.append((f"{mob}  orig | RED | BLU", [tex[mob], results[f"{mob}_red"], results[f"{mob}_blu"]]))
     build_preview(sheets, args.out / "preview.png")
     print(f"wrote {len(results)} textures and preview.png to {args.out}")
 

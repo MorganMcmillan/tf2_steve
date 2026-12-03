@@ -41,6 +41,14 @@ enum class Texture : uint8_t {
     // Mobs (mobs.h): entity textures in each team's colours; Quad::color picks red or blue.
     Zombie,                                  // entity/zombie/zombie (64x64)
     ItemZombieSpawnEgg,                      // spawn_egg + spawn_egg_overlay tinted with the egg's colours
+    Ravager,                                 // entity/illager/ravager (128x128)
+    ItemRavagerSpawnEgg,
+    Skeleton,                                // entity/skeleton/skeleton (64x32)
+    WitherSkeleton,                          // entity/skeleton/wither_skeleton (64x32)
+    Creeper,                                 // entity/creeper/creeper (64x32)
+    Vindicator,                              // entity/illager/vindicator (64x64)
+    ItemSkeletonSpawnEgg, ItemWitherSkeletonSpawnEgg, ItemCreeperSpawnEgg, ItemVindicatorSpawnEgg,
+    ItemStoneSword, ItemIronAxe,             // held by the wither skeleton and the vindicator
 };
 
 struct MeshVertex {
