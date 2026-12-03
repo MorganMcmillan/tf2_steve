@@ -1,0 +1,4 @@
+[submodule "source-sdk-2013"]
+	path = source-sdk-2013
+	url = https://github.com/MorganMcmillan/source-sdk-2013
+	branch = steve

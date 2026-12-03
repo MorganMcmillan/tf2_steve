@@ -44,10 +44,11 @@ public:
     const ChunkSection* section(const BlockPos& sectionPos) const;
     std::vector<BlockPos> nonEmptySections() const;
 
-    // Full sync for a joining client (SChunkDataPacket). Empty sections are skipped.
-    void writeFull(ByteWriter& out) const;
-    // Replaces all contents. On malformed input returns false and leaves the grid unchanged.
-    bool readFull(ByteReader& in);
+    // One section for a joining client (SChunkDataPacket, one chunk at a time).
+    // writeSection writes nothing if the section is empty and returns false.
+    bool writeSection(const BlockPos& sectionPos, ByteWriter& out) const;
+    // Replaces that section. On malformed input returns false and leaves the grid unchanged.
+    bool readSection(ByteReader& in);
 
     void clear();
 

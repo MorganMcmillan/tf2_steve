@@ -75,10 +75,12 @@ std::vector<std::vector<uint8_t>> encodeBlockChanges(const std::vector<BlockChan
     return out;
 }
 
-std::vector<uint8_t> encodeFullSync(const BlockGrid& grid) {
+std::vector<uint8_t> encodeClear() { return {static_cast<uint8_t>(MessageType::Clear)}; }
+
+std::vector<uint8_t> encodeSection(const BlockGrid& grid, const BlockPos& sectionPos) {
     ByteWriter w;
-    w.writeByte(static_cast<uint8_t>(MessageType::FullSync));
-    grid.writeFull(w);
+    w.writeByte(static_cast<uint8_t>(MessageType::Section));
+    if (!grid.writeSection(sectionPos, w)) return {};
     return w.bytes();
 }
 
@@ -119,8 +121,11 @@ bool decodeMessage(const std::vector<uint8_t>& message, BlockGrid& grid, std::ve
             }
             break;
         }
-        case MessageType::FullSync:
-            if (!grid.readFull(r)) return false;
+        case MessageType::Section:
+            if (!grid.readSection(r)) return false;
+            break;
+        case MessageType::Clear:
+            grid.clear();
             break;
         case MessageType::FireChange: {
             const int32_t n = r.readVarInt();

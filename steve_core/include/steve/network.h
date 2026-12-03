@@ -4,7 +4,8 @@
 // The server collects BlockGrid::takeChanges() and SteveWorld::takeFireChanges()
 // each tick, encodes them here, and the engine sends the bytes in a user
 // message. Clients decode into their own BlockGrid. A joining client gets
-// writeFullSync instead.
+// a Clear message and then one Section message per section, a few per tick, so
+// the reliable stream never holds the whole grid at once.
 #pragma once
 
 #include <cstdint>
@@ -19,8 +20,9 @@ namespace net {
 enum class MessageType : uint8_t {
     BlockChange = 0,       // SChangeBlockPacket: one block
     MultiBlockChange = 1,  // SMultiBlockChangePacket: several blocks in one section
-    FullSync = 2,          // SChunkDataPacket, every non-empty section
+    Section = 2,           // SChunkDataPacket: one whole section (join sync)
     FireChange = 3,        // fire lit / put out (fire is kept beside the grid)
+    Clear = 4,             // forget every block (starts a join sync)
 };
 
 // BlockPos.asLong / BlockPos.of: 26 bits X, 12 bits Y, 26 bits Z.
@@ -29,7 +31,9 @@ BlockPos unpackBlockPos(int64_t packed);
 
 // One message per section touched (single-block sections use BlockChange).
 std::vector<std::vector<uint8_t>> encodeBlockChanges(const std::vector<BlockChange>& changes);
-std::vector<uint8_t> encodeFullSync(const BlockGrid& grid);
+std::vector<uint8_t> encodeClear();
+// Empty if there is no section there.
+std::vector<uint8_t> encodeSection(const BlockGrid& grid, const BlockPos& sectionPos);
 std::vector<uint8_t> encodeFireChanges(const std::vector<FireChange>& changes);
 
 // Client side. Applies a message to `grid` (block messages) or appends to

@@ -126,10 +126,10 @@ static void testBlockGrid() {
     CHECK(g.takeChanges().empty());
 
     ByteWriter w;
-    g.writeFull(w);
+    CHECK(g.writeSection(BlockGrid::sectionOf(p), w));
     BlockGrid client;
     ByteReader r(w.bytes());
-    CHECK(client.readFull(r));
+    CHECK(client.readSection(r));
     CHECK(client.getBlockState(p) == BlockState::wool(DyeColor::Red));
 
     g.setBlockState(p, BlockState::air());
@@ -973,7 +973,9 @@ static void testNetwork() {
     CHECK(client.getBlockState({-40, 0, 0}) == BlockState::rail(RailShape::NorthEast));
 
     BlockGrid joiner;
-    CHECK(net::decodeMessage(net::encodeFullSync(server), joiner));
+    CHECK(net::decodeMessage(net::encodeClear(), joiner));
+    for (const BlockPos& s : server.nonEmptySections()) CHECK(net::decodeMessage(net::encodeSection(server, s), joiner));
+    CHECK(joiner.getBlockState({1, 2, 4}) == BlockState::wool(DyeColor::Pink));
     CHECK(joiner.getBlockState({-40, 0, 0}) == BlockState::rail(RailShape::NorthEast));
 
     std::vector<FireChange> fires;
@@ -985,8 +987,8 @@ static void testNetwork() {
     CHECK(!net::decodeMessage(truncated, client));
     CHECK(!net::decodeMessage({0x7F}, client));  // unknown type
     CHECK(!net::decodeMessage({}, client));      // empty
-    // A truncated full sync leaves the existing grid untouched.
-    std::vector<uint8_t> sync = net::encodeFullSync(server);
+    // A truncated section leaves the existing grid untouched.
+    std::vector<uint8_t> sync = net::encodeSection(server, BlockGrid::sectionOf({-40, 0, 0}));
     sync.resize(sync.size() - 3);
     CHECK(!net::decodeMessage(sync, joiner));
     CHECK(joiner.getBlockState({-40, 0, 0}) == BlockState::rail(RailShape::NorthEast));
