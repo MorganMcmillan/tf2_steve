@@ -1,6 +1,7 @@
 #include "steve/mobs.h"
 
 #include "steve/entity_models.h"
+#include "steve/weapons.h"
 
 #include <algorithm>
 #include <cmath>
@@ -331,7 +332,7 @@ void appendSkeleton(const MobPose& pose, bool withBow, const Placement& pl, std:
         // bow.json's pulling overrides: pull = ticks drawn / 20; >= 0.65 and >= 0.9 switch sprites.
         Texture t = Texture::ItemBow;
         if (pose.drawTicks >= 0.0f) {
-            const float pull = pose.drawTicks / 20.0f;
+            const float pull = pose.drawTicks * kBowDrawSpeedMultiplier / 20.0f;  // drawn as fast as Steve's
             t = pull >= 0.9f ? Texture::ItemBowPulling2 : pull >= 0.65f ? Texture::ItemBowPulling1 : Texture::ItemBowPulling0;
         }
         appendHeldItem(t, kBowThirdPerson, b.rightArm, 1.0f, pl, out);
@@ -501,10 +502,9 @@ double meleeReachSqr(float mobWidth, float targetWidth) {
 }
 
 float mobBowPowerForTime(int ticksDrawn) {
-    float f = static_cast<float>(ticksDrawn) / 20.0f;
-    f = (f * f + f * 2.0f) / 3.0f;
-    return f > 1.0f ? 1.0f : f;
+    return bowPowerForTime(ticksDrawn);
 }
+static_assert(BowBrain::kDrawTicks * kBowDrawSpeedMultiplier >= 20.0f, "a skeleton's draw must reach full power");
 
 BowBrain::Result BowBrain::tick(double distSqr, bool canSee, float rollA, float rollB) {
     Result r;
@@ -537,7 +537,7 @@ BowBrain::Result BowBrain::tick(double distSqr, bool canSee, float rollA, float 
     if (useTicks >= 0) {
         if (!canSee && seeTime < -60) {
             useTicks = -1;  // stopUsingItem
-        } else if (canSee && useTicks >= 20) {
+        } else if (canSee && useTicks >= kDrawTicks) {
             r.shoot = true;
             r.power = mobBowPowerForTime(useTicks);
             useTicks = -1;

@@ -1171,8 +1171,8 @@ static void testSkeletonCreeperVindicator() {
     CHECK(mobStats(MobType::WitherSkeleton).attackDamage == 8 && mobStats(MobType::Vindicator).attackDamage == 13);
     CHECK(mobStats(MobType::WitherSkeleton).chaseModifier == 1.2f && mobStats(MobType::Zombie).chaseModifier == 1.0f);
 
-    // RangedBowAttackGoal: draw at once (attackTime starts at -1), loose after 20 ticks, then 40 ticks
-    // before the next 20-tick draw.
+    // RangedBowAttackGoal at Steve's bow speed: draw at once (attackTime starts at -1), loose after 7 ticks,
+    // then 13 ticks before the next 7-tick draw: a shot a second.
     BowBrain bow;
     int shots[3] = {-1, -1, -1}, n = 0;
     bool strafed = false;
@@ -1181,7 +1181,7 @@ static void testSkeletonCreeperVindicator() {
         if (r.strafe) strafed = true;
         if (r.shoot) { CHECK(std::fabs(r.power - 1.0f) < 1e-6f); shots[n++] = t; }
     }
-    CHECK(shots[0] == 20 && shots[1] == 80 && shots[2] == 140);
+    CHECK(shots[0] == 7 && shots[1] == 27 && shots[2] == 47);
     // Within 15 blocks and seen for 20 ticks, it stops and strafes instead of walking in.
     CHECK(strafed);
     BowBrain far;
@@ -1191,7 +1191,7 @@ static void testSkeletonCreeperVindicator() {
     bool shotBlind = false;
     for (int t = 0; t < 100; ++t) if (blind.tick(64.0, false, 0.9f, 0.9f).shoot) shotBlind = true;
     CHECK(!shotBlind);
-    CHECK(std::fabs(mobBowPowerForTime(10) - (0.25f + 1.0f) / 3.0f) < 1e-6f);
+    CHECK(std::fabs(mobBowPowerForTime(2) - (0.09f + 0.6f) / 3.0f) < 1e-6f && mobBowPowerForTime(BowBrain::kDrawTicks) == 1.0f);
     // The arrow: 1.6 blocks a tick, aimed up a bit over distance.
     JavaRandom rnd(42);
     const Vec3d v = skeletonArrowVelocity(Vec3d{0, 65.64, 0}, Vec3d{10, 64, 0}, 1.8, rnd);

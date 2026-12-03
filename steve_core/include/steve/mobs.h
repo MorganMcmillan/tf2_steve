@@ -115,8 +115,10 @@ struct RavagerBrain {
 // feet, in blocks per tick: 4 / max(dx^2 + dz^2, 0.001) along (dx, dz), and 0.2 up.
 Vec3d ravagerStrongKnockback(double dx, double dz);
 
-// RangedBowAttackGoal, as AbstractSkeletonEntity sets it up on Normal: a shot every 40 ticks (plus the
-// 20-tick draw) at targets within 15 blocks it has seen for a second, strafing round them meanwhile.
+// RangedBowAttackGoal, as AbstractSkeletonEntity sets it up on Normal (a 20-tick draw, then 40 ticks before
+// the next) at targets within 15 blocks it has seen for a second, strafing round them meanwhile. Steve
+// balance: like Steve's own bow (weapons.h kBowDrawSpeedMultiplier) it all runs 3 times as fast, a full
+// draw in 7 ticks and 13 between shots: one a second.
 struct BowBrain {
     int attackTime = -1;
     int seeTime = 0;
@@ -124,7 +126,8 @@ struct BowBrain {
     bool strafingClockwise = false;
     bool strafingBackwards = false;
     int useTicks = -1;  // LivingEntity.getTicksUsingItem while drawing the bow, else -1
-    static constexpr int kAttackInterval = 40;   // 20 on Hard
+    static constexpr int kDrawTicks = 7;         // vanilla 20 / 3, rounded up to a full draw
+    static constexpr int kAttackInterval = 13;   // vanilla 40 on Normal / 3
     static constexpr float kAttackRadius = 15.0f;
     struct Result {
         bool moveToTarget = false;     // path to the target; otherwise stand still (or strafe)
@@ -140,7 +143,7 @@ struct BowBrain {
     // The goal stops (no target): put the bow down.
     void stop();
 };
-// BowItem.getPowerForTime at vanilla speed (Steve's own bow draws faster: weapons.h).
+// BowItem.getPowerForTime at Steve's bow's draw speed (weapons.h bowPowerForTime).
 float mobBowPowerForTime(int ticksDrawn);
 // AbstractSkeletonEntity.performRangedAttack: the arrow's velocity in blocks per tick from `from` (the
 // skeleton's eye less 0.1, where ProjectileHelper.getMobArrow puts it), aimed a third of the way up the
