@@ -1,0 +1,906 @@
+#!/usr/bin/env python3
+"""Extract the Minecraft assets the Steve class needs and convert them for Source.
+
+Steve's code is ported, but his textures and sounds are Mojang's and are not
+shipped with the mod. Each player runs this script against their own copy of
+Minecraft:
+
+  Local install (default): reads the client jar and sound files the Minecraft
+  Launcher already downloaded.
+
+      python extract_minecraft_assets.py --out <mod folder>
+
+  Microsoft account (--download): signs in with the device-code flow, checks
+  that the account owns Minecraft (Minecraft Services entitlements), and only
+  then downloads the client jar and sounds from Mojang, verifying every SHA-1.
+
+      python extract_minecraft_assets.py --out <mod folder> --download --client-id <Azure app id>
+
+  The Azure app must be a public client with the XboxLive.signin scope, and
+  Mojang must have approved it for the Minecraft Services API
+  (https://aka.ms/mce-reviewappid). The client id can also come from the
+  STEVE_MSA_CLIENT_ID environment variable. Tokens are kept in memory only.
+
+Output (inside --out, ready to merge into a Source mod folder):
+  materials/steve/blocks/*.vtf|vmt   block textures (wool, TNT, rail, stone, fire) and the minecart skin
+  materials/vgui/steve/*.vtf|vmt     HUD sheets (icons.png / widgets.png layout of 1.14)
+  materials/vgui/steve/items/*.vmt   hotbar item icons
+  sound/steve/**/*.wav               sounds, converted from Ogg with ffmpeg
+  scripts/game_sounds_steve.txt      soundscript: Steve.<minecraft.event.name>
+  steve_assets_manifest.json         what was extracted, from which version
+
+The default version is 1.14.4, the version the code was ported from. Other
+versions work too: 1.12 (legacy texture names), 1.13-1.20.1 (sheet HUD) and
+1.20.2+ (sprite HUD, re-assembled into the 1.14 sheet layout).
+
+Requires Python 3.8+ and Pillow. Sounds need ffmpeg on PATH (or --no-sounds).
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import platform
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+from pathlib import Path
+
+try:
+    from PIL import Image
+except ImportError:  # pragma: no cover
+    sys.exit("This script needs Pillow: python -m pip install Pillow")
+
+DEFAULT_VERSION = "1.14.4"
+USER_AGENT = "steve-asset-extractor/1.0"
+
+# --------------------------------------------------------------------------
+# What to extract
+
+WOOL_COLORS = [  # DyeColor order, matching steve::DyeColor
+    "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+    "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black",
+]
+# 1.12 used metadata colour names
+LEGACY_WOOL = {"light_gray": "silver"}
+
+# output name -> candidate paths inside the jar (modern first)
+BLOCK_TEXTURES: dict[str, list[str]] = {
+    **{
+        f"{c}_wool": [f"textures/block/{c}_wool.png", f"textures/blocks/wool_colored_{LEGACY_WOOL.get(c, c)}.png"]
+        for c in WOOL_COLORS
+    },
+    "tnt_side": ["textures/block/tnt_side.png", "textures/blocks/tnt_side.png"],
+    "tnt_top": ["textures/block/tnt_top.png", "textures/blocks/tnt_top.png"],
+    "tnt_bottom": ["textures/block/tnt_bottom.png", "textures/blocks/tnt_bottom.png"],
+    "rail": ["textures/block/rail.png", "textures/blocks/rail_normal.png"],
+    "rail_corner": ["textures/block/rail_corner.png", "textures/blocks/rail_normal_turned.png"],
+    "oak_planks": ["textures/block/oak_planks.png", "textures/blocks/planks_oak.png"],
+    "fire_0": ["textures/block/fire_0.png", "textures/blocks/fire_layer_0.png"],
+    "fire_1": ["textures/block/fire_1.png", "textures/blocks/fire_layer_1.png"],
+    "minecart": ["textures/entity/minecart.png"],  # 64x32 MinecartModel skin
+    "steve": ["textures/entity/steve.png"],
+    "arrow": ["textures/entity/projectiles/arrow.png", "textures/entity/arrow.png"],  # 32x32 ArrowRenderer texture  # 64x32 player skin (ModelBiped UV layout)
+}
+CUTOUT_TEXTURES = {"rail", "rail_corner", "fire_0", "fire_1", "minecart", "steve", "arrow"}
+
+# 1.20.2+ split icons.png / widgets.png into sprites. Re-assemble them at the
+# 1.14 positions steve::hud uses: (sprite, x, y, w, h) on a 256x256 sheet.
+ICONS_SPRITES = [
+    ("hud/crosshair", 0, 0, 15, 15),
+    ("hud/heart/container", 16, 0, 9, 9),
+    ("hud/heart/container_blinking", 25, 0, 9, 9),
+    ("hud/heart/full", 52, 0, 9, 9),
+    ("hud/heart/half", 61, 0, 9, 9),
+    ("hud/heart/full_blinking", 70, 0, 9, 9),
+    ("hud/heart/half_blinking", 79, 0, 9, 9),
+    ("hud/heart/absorbing_full", 160, 0, 9, 9),
+    ("hud/heart/absorbing_half", 169, 0, 9, 9),
+]
+WIDGETS_SPRITES = [
+    ("hud/hotbar", 0, 0, 182, 22),
+    ("hud/hotbar_selection", 0, 22, 24, 22),
+]
+
+# Minecraft sound events Steve uses (steve::WorldEventType and weapons).
+SOUND_EVENTS = [
+    "block.wooden_pressure_plate.click_on",
+    "block.wooden_pressure_plate.click_off",
+    "entity.tnt.primed",
+    "entity.generic.explode",
+    "block.fire.ambient",
+    "block.fire.extinguish",
+    "item.flintandsteel.use",
+    "block.wool.break",
+    "block.wool.place",
+    "block.wood.break",
+    "block.wood.place",
+    "block.metal.break",
+    "block.metal.place",
+    "entity.arrow.shoot",
+    "entity.arrow.hit",
+    "item.crossbow.shoot",
+    "item.crossbow.loading_start",
+    "item.crossbow.loading_middle",
+    "item.crossbow.loading_end",
+    "entity.minecart.riding",
+    "entity.minecart.inside",
+    "entity.player.attack.crit",
+    "entity.player.attack.sweep",
+    "entity.player.attack.strong",
+    "entity.fishing_bobber.throw",
+    "entity.fishing_bobber.retrieve",
+    "entity.player.hurt",
+    "entity.player.death",
+    "entity.ender_pearl.throw",
+    "entity.enderman.teleport",
+    "entity.ghast.shoot",
+    # Steve's mobs (spawn eggs; steve_mob_server.cpp plays Steve.entity.<mob>.<event>).
+    "entity.zombie.ambient",
+    "entity.zombie.hurt",
+    "entity.zombie.death",
+    "entity.zombie.step",
+]
+
+# Steve's mobs: entity texture and SpawnEggItem colours (Items.java). The BLU texture is the stock
+# one (zombies wear Steve's blue clothes); RED is recoloured by tools/recolor_team_assets.py.
+MOBS = [
+    ("zombie", "textures/entity/zombie/zombie.png", 44975, 7969893),
+]
+
+# --------------------------------------------------------------------------
+# Small helpers
+
+
+def log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def sha1_of(data: bytes) -> str:
+    return hashlib.sha1(data).hexdigest()
+
+
+def default_minecraft_dir() -> Path:
+    system = platform.system()
+    if system == "Windows":
+        return Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / ".minecraft"
+    if system == "Darwin":
+        return Path.home() / "Library" / "Application Support" / "minecraft"
+    return Path.home() / ".minecraft"
+
+
+def http(url: str, data: dict | None = None, form: dict | None = None, headers: dict | None = None,
+         expect_json: bool = True):
+    """GET/POST with urllib. Returns parsed JSON or bytes. Raises HTTPError."""
+    body = None
+    hdrs = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+    if headers:
+        hdrs.update(headers)
+    if data is not None:
+        body = json.dumps(data).encode()
+        hdrs["Content-Type"] = "application/json"
+    elif form is not None:
+        body = urllib.parse.urlencode(form).encode()
+        hdrs["Content-Type"] = "application/x-www-form-urlencoded"
+    req = urllib.request.Request(url, data=body, headers=hdrs)
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        raw = resp.read()
+    return json.loads(raw) if expect_json else raw
+
+
+# --------------------------------------------------------------------------
+# Sources: where the jar, asset index and sound objects come from
+
+
+class Source:
+    """Abstract asset source."""
+
+    version: str
+    version_json: dict
+
+    def jar(self) -> zipfile.ZipFile:
+        raise NotImplementedError
+
+    def asset_index(self) -> dict:
+        raise NotImplementedError
+
+    def asset_object(self, sha1: str) -> bytes:
+        raise NotImplementedError
+
+
+class LocalSource(Source):
+    def __init__(self, mc_dir: Path, version: str, jar_override: Path | None):
+        self.mc_dir = mc_dir
+        self.version = version
+        vdir = mc_dir / "versions" / version
+        json_path = vdir / f"{version}.json"
+        if not json_path.is_file():
+            installed = sorted(p.name for p in (mc_dir / "versions").glob("*") if (p / f"{p.name}.jar").is_file()) \
+                if (mc_dir / "versions").is_dir() else []
+            raise SystemExit(
+                f"Minecraft {version} is not installed in {mc_dir}.\n"
+                f"Install it from the Minecraft Launcher (Installations > New > {version}, then Play once), "
+                f"use --version with one of: {', '.join(installed) or 'none found'}, or use --download.")
+        self.version_json = json.loads(json_path.read_text(encoding="utf-8"))
+        self.jar_path = jar_override or vdir / f"{version}.jar"
+        if not self.jar_path.is_file():
+            raise SystemExit(f"{self.jar_path} is missing. Launch {version} once from the Minecraft Launcher.")
+        expected = self.version_json.get("downloads", {}).get("client", {}).get("sha1")
+        if expected and jar_override is None:
+            actual = sha1_of(self.jar_path.read_bytes())
+            if actual != expected:
+                raise SystemExit(f"{self.jar_path} does not match Mojang's checksum ({actual} != {expected}). "
+                                 f"Is it a modded jar? Repair the install from the launcher.")
+
+    def jar(self) -> zipfile.ZipFile:
+        return zipfile.ZipFile(self.jar_path)
+
+    def asset_index(self) -> dict:
+        index_id = self.version_json["assetIndex"]["id"]
+        path = self.mc_dir / "assets" / "indexes" / f"{index_id}.json"
+        if not path.is_file():
+            raise FileNotFoundError(f"{path} is missing; launch {self.version} once to download sounds")
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def asset_object(self, sha1: str) -> bytes:
+        path = self.mc_dir / "assets" / "objects" / sha1[:2] / sha1
+        data = path.read_bytes()
+        if sha1_of(data) != sha1:
+            raise ValueError(f"asset object {sha1} is corrupt")
+        return data
+
+
+class DownloadSource(Source):
+    """Downloads from Mojang after proving the signed-in account owns Minecraft."""
+
+    MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
+    RESOURCES = "https://resources.download.minecraft.net"
+
+    def __init__(self, version: str, client_id: str, cache_dir: Path):
+        self.version = version
+        self.cache = cache_dir
+        self.cache.mkdir(parents=True, exist_ok=True)
+        verify_ownership(client_id)
+        manifest = http(self.MANIFEST)
+        entry = next((v for v in manifest["versions"] if v["id"] == version), None)
+        if entry is None:
+            raise SystemExit(f"Mojang has no version called {version}")
+        self.version_json = self._fetch_json(entry["url"], entry.get("sha1"))
+        client = self.version_json["downloads"]["client"]
+        self.jar_path = self.cache / f"{version}.jar"
+        self._fetch_file(client["url"], client["sha1"], self.jar_path)
+        self._index = None
+
+    def _fetch_json(self, url: str, sha1: str | None) -> dict:
+        raw = http(url, expect_json=False)
+        if sha1 and sha1_of(raw) != sha1:
+            raise SystemExit(f"checksum mismatch for {url}")
+        return json.loads(raw)
+
+    def _fetch_file(self, url: str, sha1: str, dest: Path) -> bytes:
+        if dest.is_file():
+            data = dest.read_bytes()
+            if sha1_of(data) == sha1:
+                return data
+        log(f"  downloading {url}")
+        data = http(url, expect_json=False)
+        if sha1_of(data) != sha1:
+            raise SystemExit(f"checksum mismatch for {url}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        return data
+
+    def jar(self) -> zipfile.ZipFile:
+        return zipfile.ZipFile(self.jar_path)
+
+    def asset_index(self) -> dict:
+        if self._index is None:
+            info = self.version_json["assetIndex"]
+            self._index = self._fetch_json(info["url"], info.get("sha1"))
+        return self._index
+
+    def asset_object(self, sha1: str) -> bytes:
+        return self._fetch_file(f"{self.RESOURCES}/{sha1[:2]}/{sha1}", sha1, self.cache / "objects" / sha1[:2] / sha1)
+
+
+def verify_ownership(client_id: str) -> None:
+    """Microsoft -> Xbox Live -> XSTS -> Minecraft Services, then check entitlements."""
+    log("Signing in with your Microsoft account to confirm you own Minecraft...")
+    try:
+        device = http("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode",
+                      form={"client_id": client_id, "scope": "XboxLive.signin offline_access"})
+        log(f"\n  {device['message']}\n")
+        interval = int(device.get("interval", 5))
+        deadline = time.time() + int(device.get("expires_in", 900))
+        ms_token = None
+        while time.time() < deadline:
+            time.sleep(interval)
+            try:
+                tok = http("https://login.microsoftonline.com/consumers/oauth2/v2.0/token", form={
+                    "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                    "client_id": client_id,
+                    "device_code": device["device_code"],
+                })
+                ms_token = tok["access_token"]
+                break
+            except urllib.error.HTTPError as e:
+                err = json.loads(e.read() or b"{}").get("error")
+                if err == "authorization_pending":
+                    continue
+                if err == "slow_down":
+                    interval += 5
+                    continue
+                raise SystemExit(f"Microsoft sign-in failed: {err}")
+        if ms_token is None:
+            raise SystemExit("Microsoft sign-in timed out")
+
+        xbl = http("https://user.auth.xboxlive.com/user/authenticate", data={
+            "Properties": {"AuthMethod": "RPS", "SiteName": "user.auth.xboxlive.com", "RpsTicket": f"d={ms_token}"},
+            "RelyingParty": "http://auth.xboxlive.com",
+            "TokenType": "JWT",
+        })
+        uhs = xbl["DisplayClaims"]["xui"][0]["uhs"]
+        try:
+            xsts = http("https://xsts.auth.xboxlive.com/xsts/authorize", data={
+                "Properties": {"SandboxId": "RETAIL", "UserTokens": [xbl["Token"]]},
+                "RelyingParty": "rp://api.minecraftservices.com/",
+                "TokenType": "JWT",
+            })
+        except urllib.error.HTTPError as e:
+            xerr = json.loads(e.read() or b"{}").get("XErr")
+            reasons = {2148916233: "this Microsoft account has no Xbox profile",
+                       2148916238: "child accounts must be added to a Family by an adult"}
+            raise SystemExit(f"Xbox Live refused the sign-in: {reasons.get(xerr, xerr)}")
+        mc = http("https://api.minecraftservices.com/authentication/login_with_xbox",
+                  data={"identityToken": f"XBL3.0 x={uhs};{xsts['Token']}"})
+        ents = http("https://api.minecraftservices.com/entitlements/mcstore",
+                    headers={"Authorization": f"Bearer {mc['access_token']}"})
+    except urllib.error.HTTPError as e:
+        if e.code == 403 and "minecraftservices" in e.geturl():
+            raise SystemExit("Minecraft Services rejected this Azure app id. New apps must be approved by Mojang: "
+                             "https://aka.ms/mce-reviewappid")
+        raise SystemExit(f"Sign-in failed: HTTP {e.code} from {e.geturl()}")
+    names = {item.get("name") for item in ents.get("items", [])}
+    if not names & {"product_minecraft", "game_minecraft"}:
+        raise SystemExit("This Microsoft account does not own Minecraft: Java Edition.")
+    log("  Ownership confirmed.")
+
+
+# --------------------------------------------------------------------------
+# Textures
+
+
+def read_png(jar: zipfile.ZipFile, path: str) -> Image.Image | None:
+    full = f"assets/minecraft/{path}"
+    try:
+        return Image.open(io.BytesIO(jar.read(full))).convert("RGBA")
+    except KeyError:
+        return None
+
+
+def read_mcmeta(jar: zipfile.ZipFile, path: str) -> dict:
+    try:
+        return json.loads(jar.read(f"assets/minecraft/{path}.mcmeta"))
+    except KeyError:
+        return {}
+
+
+def animation_frames(img: Image.Image, meta: dict) -> tuple[list[Image.Image], int]:
+    """Split a vertical animation strip; returns frames in play order and ticks per frame."""
+    w, h = img.size
+    if h <= w or "animation" not in meta:
+        return [img], 0
+    tiles = [img.crop((0, i * w, w, (i + 1) * w)) for i in range(h // w)]
+    anim = meta["animation"]
+    frametime = int(anim.get("frametime", 1))
+    order = anim.get("frames") or list(range(len(tiles)))
+    frames = []
+    for f in order:
+        index = f["index"] if isinstance(f, dict) else f
+        frames.append(tiles[index])
+    return frames, frametime
+
+
+def build_sheet(jar: zipfile.ZipFile, sheet: str, sprites: list[tuple]) -> Image.Image | None:
+    img = read_png(jar, f"textures/gui/{sheet}.png")
+    if img is not None:
+        return img
+    out = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    found = 0
+    for name, x, y, w, h in sprites:
+        sprite = read_png(jar, f"textures/gui/sprites/{name}.png")
+        if sprite is None:
+            continue
+        found += 1
+        sprite = sprite.crop((0, 0, min(w, sprite.width), min(h, sprite.height)))
+        out.paste(sprite, (x, y))
+    return out if found else None
+
+
+VTF_FLAG_POINTSAMPLE = 0x0001
+VTF_FLAG_CLAMPS = 0x0004
+VTF_FLAG_CLAMPT = 0x0008
+VTF_FLAG_NOMIP = 0x0100
+VTF_FLAG_NOLOD = 0x0200
+VTF_FLAG_EIGHTBITALPHA = 0x2000
+IMAGE_FORMAT_BGRA8888 = 12
+
+
+def write_vtf(path: Path, frames: list[Image.Image], clamp: bool = False) -> None:
+    """Uncompressed BGRA8888 VTF 7.2, one mip level, point-sampled (pixel art)."""
+    w, h = frames[0].size
+    for side in (w, h):
+        if side & (side - 1):
+            raise ValueError(f"{path.name}: {w}x{h} is not a power of two")
+    flags = VTF_FLAG_POINTSAMPLE | VTF_FLAG_NOMIP | VTF_FLAG_NOLOD
+    if clamp:
+        flags |= VTF_FLAG_CLAMPS | VTF_FLAG_CLAMPT
+    if any(f.getextrema()[3][0] < 255 for f in frames):
+        flags |= VTF_FLAG_EIGHTBITALPHA
+    # Reflectivity: average linear colour of the first frame.
+    px = frames[0].convert("RGB").resize((1, 1), Image.BOX).getpixel((0, 0))
+    reflect = [(c / 255.0) ** 2.2 for c in px]
+    header = struct.pack(
+        "<4s2I I HH I HH 4x 3f 4x f I B I BB H",
+        b"VTF\0", 7, 2,
+        80,                      # header size
+        w, h, flags,
+        len(frames), 0,          # frames, first frame
+        *reflect,
+        1.0,                     # bumpmap scale
+        IMAGE_FORMAT_BGRA8888,
+        1,                       # mip count
+        0xFFFFFFFF,              # no low-res thumbnail
+        0, 0,
+        1,                       # depth
+    )
+    header = header.ljust(80, b"\0")
+    data = bytearray()
+    for frame in frames:
+        r, g, b, a = frame.split()
+        data += Image.merge("RGBA", (b, g, r, a)).tobytes()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(header + bytes(data))
+
+
+def write_vmt(path: Path, shader: str, params: dict[str, str], proxies: str = "") -> None:
+    lines = [f'"{shader}"', "{"]
+    if "vgui" in path.parts:
+        # Pixel art on the HUD: no filtering or mips, so neighbouring sprites never bleed in.
+        params = {"$pointsample": "1", "$nomip": "1", "$nolod": "1", **params}
+    lines +=[f'\t"{k}" "{v}"' for k, v in params.items()]
+    if proxies:
+        lines.append(proxies)
+    lines.append("}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def iso_icon(top: Image.Image, left: Image.Image, right: Image.Image, size: int = 64, w: float = 1.0, f: float = 1.0) -> Image.Image:
+    """Minecraft's GUI block-item view (rotated 30/225 degrees): the top, left and right faces of a cube.
+    w scales the width and f the height (a pressure plate is 14/16 wide and 1/16 tall)."""
+    W = H = size
+    cx = W / 2
+    hx, hy = w * W / 2, w * H / 4
+    sh = H / 2 * f
+    cy = (H - (2 * hy + sh)) / 2 + hy
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    px = out.load()
+    tex = {k: v.convert("RGBA").crop((0, 0, v.width, v.width)) for k, v in (("t", top), ("l", left), ("r", right))}
+    # (origin, u axis, v axis, texture, shade)
+    L, T, R, B = (cx - hx, cy), (cx, cy - hy), (cx + hx, cy), (cx, cy + hy)
+    faces = [
+        (L, (T[0] - L[0], T[1] - L[1]), (B[0] - L[0], B[1] - L[1]), tex["t"], 1.0),
+        (L, (B[0] - L[0], B[1] - L[1]), (0.0, sh), tex["l"], 0.8),
+        (B, (R[0] - B[0], R[1] - B[1]), (0.0, sh), tex["r"], 0.6),
+    ]
+    for y in range(H):
+        for x in range(W):
+            X, Y = x + 0.5, y + 0.5
+            for o, a, b, img, shade in faces:
+                det = a[0] * b[1] - a[1] * b[0]
+                if abs(det) < 1e-9:
+                    continue
+                dx, dy = X - o[0], Y - o[1]
+                u = (dx * b[1] - dy * b[0]) / det
+                v = (a[0] * dy - a[1] * dx) / det
+                if 0 <= u < 1 and 0 <= v < 1:
+                    r, g, bl, al = img.getpixel((int(u * img.width), int(v * img.height)))
+                    px[x, y] = (int(r * shade), int(g * shade), int(bl * shade), al)
+                    break
+    return out
+
+
+def first_frame(img: Image.Image) -> Image.Image:
+    return img.crop((0, 0, img.width, img.width))
+
+
+def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
+    log("Textures:")
+    missing = []
+    for name, candidates in BLOCK_TEXTURES.items():
+        img = path = None
+        for candidate in candidates:
+            img = read_png(jar, candidate)
+            if img is not None:
+                path = candidate
+                break
+        if img is None:
+            missing.append(name)
+            continue
+        frames, frametime = animation_frames(img, read_mcmeta(jar, path))
+        write_vtf(out / "materials/steve/blocks" / f"{name}.vtf", frames)
+        params = {"$basetexture": f"steve/blocks/{name}", "$vertexcolor": "1"}
+        proxies = ""
+        if name in CUTOUT_TEXTURES:
+            params.update({"$alphatest": "1", "$nocull": "1"})
+        if len(frames) > 1:
+            fps = 20.0 / max(frametime, 1)
+            proxies = ('\t"Proxies"\n\t{\n\t\t"AnimatedTexture"\n\t\t{\n'
+                       '\t\t\t"animatedtexturevar" "$basetexture"\n'
+                       '\t\t\t"animatedtextureframenumvar" "$frame"\n'
+                       f'\t\t\t"animatedtextureframerate" "{fps:g}"\n\t\t}}\n\t}}')
+        write_vmt(out / "materials/steve/blocks" / f"{name}.vmt", "UnlitGeneric", params, proxies)
+        manifest["files"].append(f"materials/steve/blocks/{name}.vtf")
+        log(f"  {name:<18} {img.width}x{img.height}" + (f", {len(frames)} frames" if len(frames) > 1 else ""))
+
+    # HUD item icons: vgui materials over the block textures (and the minecart item).
+    cart_item = read_png(jar, "textures/item/minecart.png") or read_png(jar, "textures/items/minecart_normal.png")
+    if cart_item is not None:
+        write_vtf(out / "materials/steve/items/minecart.vtf", [cart_item])
+        manifest["files"].append("materials/steve/items/minecart.vtf")
+    # Held-item sprites: the hotbar icons (vgui) and the first-person item models (world materials).
+    ITEM_SPRITES = (
+        ("sword", ["iron_sword"], True), ("bow", ["bow"], True), ("crossbow", ["crossbow_standby", "crossbow"], True),
+        ("fishing_rod", ["fishing_rod"], True), ("flint_and_steel", ["flint_and_steel"], True),
+        ("bow_pulling_0", ["bow_pulling_0"], False), ("bow_pulling_1", ["bow_pulling_1"], False),
+        ("bow_pulling_2", ["bow_pulling_2"], False),
+        ("crossbow_pulling_0", ["crossbow_pulling_0"], False), ("crossbow_pulling_1", ["crossbow_pulling_1"], False),
+        ("crossbow_pulling_2", ["crossbow_pulling_2"], False), ("crossbow_arrow", ["crossbow_arrow"], False),
+        ("ender_pearl", ["ender_pearl"], True),
+    )
+    sprite_imgs = {}
+    for icon, names, vgui in ITEM_SPRITES:
+        img = None
+        for n in names:
+            img = read_png(jar, f"textures/item/{n}.png") or read_png(jar, f"textures/items/{n}.png")
+            if img is not None:
+                break
+        if img is None:
+            missing.append(icon)
+            continue
+        sprite_imgs[icon] = img
+        write_vtf(out / "materials/steve/items" / f"{icon}.vtf", [img])
+        write_vmt(out / "materials/steve/items" / f"{icon}.vmt", "UnlitGeneric", {
+            "$basetexture": f"steve/items/{icon}", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
+        if vgui:
+            write_vmt(out / "materials/vgui/steve/items" / f"{icon}.vmt", "UnlitGeneric", {
+                "$basetexture": f"steve/items/{icon}", "$translucent": "1", "$vertexcolor": "1", "$vertexalpha": "1",
+                "$ignorez": "1", "$nocull": "1"})
+        manifest["files"].append(f"materials/steve/items/{icon}.vtf")
+    # The ghast fireball weapon: the fire charge in each team's colours (tools/recolor_team_assets.py),
+    # for the hotbar icon, the held item and the fireball in flight.
+    team_sprites = []
+    fire_charge = read_png(jar, "textures/item/fire_charge.png")
+    if fire_charge is None:
+        missing.append("fire_charge")
+    else:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from recolor_team_assets import recolor, fire_charge_red, fire_charge_blu
+        for icon, mapper in (("fire_charge_red", fire_charge_red), ("fire_charge_blu", fire_charge_blu)):
+            img = recolor(fire_charge.convert("RGBA"), mapper)
+            team_sprites.append((icon, img))
+            write_vtf(out / "materials/steve/items" / f"{icon}.vtf", [img])
+            write_vmt(out / "materials/steve/items" / f"{icon}.vmt", "UnlitGeneric", {
+                "$basetexture": f"steve/items/{icon}", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
+            write_vmt(out / "materials/vgui/steve/items" / f"{icon}.vmt", "UnlitGeneric", {
+                "$basetexture": f"steve/items/{icon}", "$translucent": "1", "$vertexcolor": "1", "$vertexalpha": "1",
+                "$ignorez": "1", "$nocull": "1"})
+            manifest["files"].append(f"materials/steve/items/{icon}.vtf")
+    # Steve's mobs: the entity texture in each team's colours, and the spawn egg (template_spawn_egg:
+    # spawn_egg tinted with the first colour, spawn_egg_overlay over it tinted with the second).
+    egg_base, egg_overlay = read_png(jar, "textures/item/spawn_egg.png"), read_png(jar, "textures/item/spawn_egg_overlay.png")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import recolor_team_assets as team_recolors
+    def tint_rgb(img, rgb):
+        r, g, b, a = img.convert("RGBA").split()
+        tr, tg, tb = (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255
+        return Image.merge("RGBA", (r.point(lambda c: c * tr // 255), g.point(lambda c: c * tg // 255),
+                                    b.point(lambda c: c * tb // 255), a))
+    for mob, path, color1, color2 in MOBS:
+        img = read_png(jar, path)
+        if img is None:
+            missing.append(mob)
+        else:
+            img = img.convert("RGBA")
+            for team, team_img in (("blu", img), ("red", team_recolors.recolor(img, getattr(team_recolors, f"{mob}_red")))):
+                rel = f"steve/mobs/{mob}_{team}"
+                write_vtf(out / "materials" / f"{rel}.vtf", [team_img])
+                write_vmt(out / "materials" / f"{rel}.vmt", "UnlitGeneric", {
+                    "$basetexture": rel, "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
+                manifest["files"].append(f"materials/{rel}.vtf")
+        if egg_base is None or egg_overlay is None:
+            missing.append(f"{mob}_spawn_egg")
+            continue
+        egg = tint_rgb(egg_base, color1)
+        egg.alpha_composite(tint_rgb(egg_overlay, color2))
+        icon = f"{mob}_spawn_egg"
+        sprite_imgs[icon] = egg
+        write_vtf(out / "materials/steve/items" / f"{icon}.vtf", [egg])
+        write_vmt(out / "materials/steve/items" / f"{icon}.vmt", "UnlitGeneric", {
+            "$basetexture": f"steve/items/{icon}", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
+        write_vmt(out / "materials/vgui/steve/items" / f"{icon}.vmt", "UnlitGeneric", {
+            "$basetexture": f"steve/items/{icon}", "$translucent": "1", "$vertexcolor": "1", "$vertexalpha": "1",
+            "$ignorez": "1", "$nocull": "1"})
+        manifest["files"].append(f"materials/steve/items/{icon}.vtf")
+        team_sprites.append((icon, egg))  # gets a sprite mask for the 3D held item
+    if cart_item is not None:
+        write_vmt(out / "materials/steve/items/minecart.vmt", "UnlitGeneric", {
+            "$basetexture": "steve/items/minecart", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
+    # Hotbar block icons are drawn like Minecraft's GUI: an isometric cube, not the flat face.
+    def block_png(name):
+        for candidate in BLOCK_TEXTURES.get(name, []):
+            img = read_png(jar, candidate)
+            if img is not None:
+                return first_frame(img)
+        return None
+
+    def write_icon(icon, img):
+        write_vtf(out / "materials/vgui/steve/items" / f"{icon}.vtf", [img], clamp=True)
+        write_vmt(out / "materials/vgui/steve/items" / f"{icon}.vmt", "UnlitGeneric", {
+            "$basetexture": f"vgui/steve/items/{icon}", "$translucent": "1", "$vertexcolor": "1", "$vertexalpha": "1",
+            "$ignorez": "1", "$nocull": "1", "$pointsample": "0"})
+        manifest["files"].append(f"materials/vgui/steve/items/{icon}.vtf")
+
+    iso_icons = {}
+    for c in WOOL_COLORS:
+        wool = block_png(f"{c}_wool")
+        if wool is not None:
+            iso_icons[f"{c}_wool"] = iso_icon(wool, wool, wool)
+            write_icon(f"{c}_wool", iso_icons[f"{c}_wool"])
+    tnt_side, tnt_top, planks = block_png("tnt_side"), block_png("tnt_top"), block_png("oak_planks")
+    if tnt_side is not None and tnt_top is not None:
+        iso_icons["tnt_side"] = iso_icon(tnt_top, tnt_side, tnt_side)
+        write_icon("tnt_side", iso_icons["tnt_side"])
+    if planks is not None:
+        write_icon("oak_planks", iso_icon(planks, planks, planks, w=14 / 16, f=1 / 16))
+    for icon, base in [("rail", "steve/blocks/rail"), ("minecart", "steve/items/minecart")]:
+        if icon == "minecart" and cart_item is None:
+            continue
+        write_vmt(out / "materials/vgui/steve/items" / f"{icon}.vmt", "UnlitGeneric", {
+            "$basetexture": base, "$translucent": "1", "$vertexcolor": "1", "$vertexalpha": "1",
+            "$ignorez": "1", "$nocull": "1",
+        })
+
+    # Backpack icons for Steve's TF2 items (scripts/items/items_steve.txt, image_inventory
+    # "backpack/steve/<name>"), shown by TF2's loadout screen and item picker: the item sprite or
+    # block icon scaled up without smoothing, 128x128 plus the 512x512 "_large" variant.
+    backpack = {name: sprite_imgs.get(name) for name in ("bow", "crossbow", "ender_pearl", "fishing_rod", "sword")}
+    backpack["fire_charge_red"] = dict(team_sprites).get("fire_charge_red")
+    backpack["tnt_side"] = iso_icons.get("tnt_side")
+    backpack["wool"] = iso_icons.get("red_wool")
+    for mob, *_ in MOBS:
+        backpack[f"{mob}_spawn_egg"] = sprite_imgs.get(f"{mob}_spawn_egg")
+    for name, img in backpack.items():
+        if img is None:
+            continue
+        for suffix, size in (("", 128), ("_large", 512)):
+            rel = f"backpack/steve/{name}{suffix}"
+            write_vtf(out / "materials" / f"{rel}.vtf", [img.convert("RGBA").resize((size, size), Image.NEAREST)], clamp=True)
+            write_vmt(out / "materials" / f"{rel}.vmt", "UnlitGeneric", {
+                "$basetexture": rel, "$translucent": "1", "$vertexcolor": "1", "$vertexalpha": "1",
+                "$no_fullbright": "1", "$ignorez": "1"})
+            manifest["files"].append(f"materials/{rel}.vtf")
+    log(f"  backpack icons     {len([i for i in backpack.values() if i is not None])} Steve items, 128 and 512 px")
+
+    # Block-breaking cracks (destroy_stage_0..9), drawn over the block being mined.
+    for n in range(10):
+        img = read_png(jar, f"textures/block/destroy_stage_{n}.png") or read_png(jar, f"textures/blocks/destroy_stage_{n}.png")
+        if img is None:
+            missing.append(f"destroy_stage_{n}")
+            continue
+        write_vtf(out / "materials/steve/destroy" / f"stage_{n}.vtf", [img], clamp=True)
+        write_vmt(out / "materials/steve/destroy" / f"stage_{n}.vmt", "UnlitGeneric", {
+            "$basetexture": f"steve/destroy/stage_{n}", "$translucent": "1", "$vertexcolor": "1", "$vertexalpha": "1",
+            "$nocull": "1", "$depthbias": "1"})
+        manifest["files"].append(f"materials/steve/destroy/stage_{n}.vtf")
+
+    # Opaque-pixel masks of the held sprites: the game extrudes them into thin 3D items (ItemModelGenerator).
+    masks = []
+    sprite_sources = [("rail", block_png("rail"))]
+    for icon, names, _ in ITEM_SPRITES:
+        img = None
+        for n in names:
+            img = read_png(jar, f"textures/item/{n}.png") or read_png(jar, f"textures/items/{n}.png")
+            if img is not None:
+                break
+        sprite_sources.append((icon, img))
+    sprite_sources.extend(team_sprites)
+    for name, img in sprite_sources:
+        if img is None:
+            continue
+        img = img.convert("RGBA")
+        bits = "".join("1" if img.getpixel((x, y))[3] > 127 else "0" for y in range(img.height) for x in range(img.width))
+        masks.append(f"{name} {img.width} {img.height} {bits}")
+    mask_path = out / "scripts/steve_sprite_masks.txt"
+    mask_path.parent.mkdir(parents=True, exist_ok=True)
+    mask_path.write_text(chr(10).join(masks) + chr(10), encoding="utf-8")
+    manifest["files"].append("scripts/steve_sprite_masks.txt")
+
+    for sheet, sprites in (("icons", ICONS_SPRITES), ("widgets", WIDGETS_SPRITES)):
+        img = build_sheet(jar, sheet, sprites)
+        if img is None:
+            missing.append(sheet)
+            continue
+        write_vtf(out / "materials/vgui/steve" / f"{sheet}.vtf", [img], clamp=True)
+        write_vmt(out / "materials/vgui/steve" / f"{sheet}.vmt", "UnlitGeneric", {
+            "$basetexture": f"vgui/steve/{sheet}", "$translucent": "1", "$vertexcolor": "1",
+            "$vertexalpha": "1", "$ignorez": "1", "$nocull": "1",
+        })
+        manifest["files"].append(f"materials/vgui/steve/{sheet}.vtf")
+        log(f"  {sheet:<18} 256x256 HUD sheet")
+    # Steve's class icons: an isometric render of his skin facing down-left (tools/render_steve_iso.py).
+    # BLU uses the stock skin and RED the recoloured one (tools/recolor_team_assets.py). The scoreboard
+    # icon is the head-and-shoulders top of the render.
+    skin = read_png(jar, "textures/entity/steve.png")
+    if skin is not None:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from render_steve_iso import render_iso, top_crop, fit
+        from recolor_team_assets import recolor, steve_red
+        skin = skin.convert("RGBA")
+        renders = {"blu": render_iso(skin, 8), "red": render_iso(recolor(skin, steve_red), 8)}
+        def tint(img):
+            grey = img.convert("LA").convert("RGBA")
+            return Image.merge("RGBA", tuple(c.point(lambda v: v * 6 // 10) for c in grey.split()[:3]) + (img.split()[3],))
+        def write_icon(rel, img):
+            """Write materials/<rel>.vtf/.vmt (a vgui sprite) from an RGBA image."""
+            write_vtf(out / "materials" / f"{rel}.vtf", [img], clamp=True)
+            write_vmt(out / "materials" / f"{rel}.vmt", "UnlitGeneric", {
+                "$basetexture": rel, "$translucent": "1", "$vertexcolor": "1",
+                "$vertexalpha": "1", "$ignorez": "1", "$nocull": "1"})
+            manifest["files"].append(f"materials/{rel}.vtf")
+        for team, render in renders.items():
+            # Class select (50x100 buttons) and the in-game HUD class image (a 75x75 square panel).
+            sel = fit(render, (64, 128), bottom=True, fill=0.92)
+            write_icon(f"vgui/class_sel_sm_steve_{team}", sel)
+            if team == "blu":
+                write_icon("vgui/class_sel_sm_steve_inactive", tint(sel))
+            write_icon(f"vgui/class_hud_steve_{team}", fit(render, (128, 128), fill=0.95))
+            # Scoreboard / top-bar icons: 64x64 stock and 128x128 alt, alive and dead. RED is the "_red" set.
+            suffix = "" if team == "blu" else "_red"
+            top = top_crop(render)
+            for rel, size in (("hud/leaderboard_class_steve", 64), ("vgui/class_icons/class_icon_orange_steve", 128)):
+                icon = fit(top, (size, size), fill=0.92)
+                write_icon(f"{rel}{suffix}", icon)
+                write_icon(f"{rel}{suffix}_d", tint(icon))
+        log("  steve class icons  isometric render (class select, HUD, scoreboard) x BLU/RED")
+    # The white wireframe minecart shown over a rail (like the Engineer's blueprints).
+    write_vmt(out / "materials/steve/ghost.vmt", "UnlitGeneric", {
+        "$basetexture": "vgui/white", "$wireframe": "1", "$color": "[1 1 1]", "$additive": "1", "$ignorez": "0"})
+    if missing:
+        log(f"  WARNING: not found in this version: {', '.join(missing)}")
+    manifest["missing"] = missing
+
+
+# --------------------------------------------------------------------------
+# Sounds
+
+
+def extract_sounds(source: Source, out: Path, manifest: dict) -> None:
+    log("Sounds:")
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        log("  ffmpeg not found on PATH; skipping sounds (install ffmpeg or pass --no-sounds)")
+        return
+    try:
+        objects = source.asset_index()["objects"]
+    except FileNotFoundError as e:
+        log(f"  {e}; skipping sounds")
+        return
+    sounds_json_entry = objects.get("minecraft/sounds.json")
+    if not sounds_json_entry:
+        log("  no sounds.json in this version's asset index; skipping sounds")
+        return
+    events = json.loads(source.asset_object(sounds_json_entry["hash"]))
+
+    script = ["// Generated by extract_minecraft_assets.py from Minecraft "
+              f"{source.version}. Pitch and volume are averaged from Minecraft's sounds.json;\n"
+              "// events Minecraft plays at a code-set pitch (e.g. plate clicks) set it when played.\n\n"]
+    converted: dict[str, str] = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for event in SOUND_EVENTS:
+            spec = events.get(event)
+            if not spec:
+                log(f"  {event}: not in this version")
+                continue
+            entries = []
+            for s in spec.get("sounds", []):
+                if isinstance(s, str):
+                    s = {"name": s}
+                if s.get("type") == "event":
+                    continue  # references another event; not needed here
+                name = s["name"]
+                key = f"minecraft/sounds/{name}.ogg"
+                obj = objects.get(key)
+                if not obj:
+                    continue
+                wav_rel = f"steve/{name}.wav"
+                if name not in converted:
+                    ogg = Path(tmp) / f"{obj['hash']}.ogg"
+                    ogg.write_bytes(source.asset_object(obj["hash"]))
+                    wav = out / "sound" / wav_rel
+                    wav.parent.mkdir(parents=True, exist_ok=True)
+                    # Source wants 16-bit PCM WAV at 44.1 kHz (or 22.05).
+                    subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(ogg), "-ac", "1",
+                                    "-ar", "44100", "-sample_fmt", "s16", str(wav)], check=True)
+                    converted[name] = wav_rel
+                    manifest["files"].append(f"sound/{wav_rel}")
+                entries.append((wav_rel, float(s.get("volume", 1.0)), float(s.get("pitch", 1.0))))
+            if not entries:
+                continue
+            volume = sum(e[1] for e in entries) / len(entries)
+            pitch = round(100 * sum(e[2] for e in entries) / len(entries))
+            script.append(f'"Steve.{event}"\n{{\n\t"channel" "CHAN_STATIC"\n\t"volume" "{volume:.2f}"\n'
+                          f'\t"soundlevel" "SNDLVL_80dB"\n\t"pitch" "{pitch}"\n')
+            if len(entries) == 1:
+                script.append(f'\t"wave" "{entries[0][0]}"\n}}\n\n')
+            else:
+                # sounds.json may list one file several times at different pitches.
+                waves = "".join(f'\t\t"wave" "{w}"\n' for w in dict.fromkeys(e[0] for e in entries))
+                script.append(f'\t"rndwave"\n\t{{\n{waves}\t}}\n}}\n\n')
+            log(f"  {event:<40} {len(entries)} file(s)")
+    (out / "scripts").mkdir(parents=True, exist_ok=True)
+    (out / "scripts" / "game_sounds_steve.txt").write_text("".join(script), encoding="utf-8")
+    manifest["files"].append("scripts/game_sounds_steve.txt")
+
+
+# --------------------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--out", required=True, type=Path, help="folder to write materials/, sound/, scripts/ into")
+    ap.add_argument("--version", default=DEFAULT_VERSION, help=f"Minecraft version (default {DEFAULT_VERSION})")
+    ap.add_argument("--minecraft-dir", type=Path, default=None, help="Minecraft folder (default: the launcher's)")
+    ap.add_argument("--jar", type=Path, default=None, help="use this client jar instead of the installed one")
+    ap.add_argument("--download", action="store_true", help="sign in with Microsoft and download from Mojang")
+    ap.add_argument("--client-id", default=os.environ.get("STEVE_MSA_CLIENT_ID"),
+                    help="Azure app id for --download (or STEVE_MSA_CLIENT_ID)")
+    ap.add_argument("--cache", type=Path, default=None, help="download cache (default <out>/.minecraft_cache)")
+    ap.add_argument("--no-sounds", action="store_true", help="textures only")
+    args = ap.parse_args(argv)
+
+    out: Path = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    if args.download:
+        if not args.client_id:
+            ap.error("--download needs --client-id (or STEVE_MSA_CLIENT_ID); see the notes at the top of this file")
+        source: Source = DownloadSource(args.version, args.client_id, args.cache or out / ".minecraft_cache")
+    else:
+        source = LocalSource(args.minecraft_dir or default_minecraft_dir(), args.version, args.jar)
+
+    log(f"Extracting Steve's assets from Minecraft {source.version}")
+    manifest = {"minecraft_version": source.version, "source": "download" if args.download else "local",
+                "files": []}
+    with source.jar() as jar:
+        extract_textures(jar, out, manifest)
+    if not args.no_sounds:
+        extract_sounds(source, out, manifest)
+    (out / "steve_assets_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    log(f"Done: {len(manifest['files'])} files in {out}")
+    log("These are Mojang's assets for your own use; don't commit or redistribute them.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
