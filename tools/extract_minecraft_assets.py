@@ -891,11 +891,11 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         log(f"  {sheet:<18} 256x256 HUD sheet")
     # Steve's class icons: an isometric render of his skin facing down-left (tools/render_steve_iso.py).
     # BLU uses the stock skin and RED the recoloured one (tools/recolor_team_assets.py). The scoreboard
-    # icon is the head-and-shoulders top of the render.
+    # icon is a diamond pickaxe.
     skin = read_png(jar, "textures/entity/steve.png")
     if skin is not None:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
-        from render_steve_iso import render_iso, top_crop, fit
+        from render_steve_iso import render_iso, fit
         from recolor_team_assets import recolor, steve_red
         skin = skin.convert("RGBA")
         renders = {"blu": render_iso(skin, 8), "red": render_iso(recolor(skin, steve_red), 8)}
@@ -911,19 +911,25 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             manifest["files"].append(f"materials/{rel}.vtf")
         for team, render in renders.items():
             # Class select (50x100 buttons) and the in-game HUD class image (a 75x75 square panel).
-            sel = fit(render, (64, 128), bottom=True, fill=0.92)
+            sel = fit(render, (64, 128), bottom=True, fill=0.74)  # the stock class art leaves ~25% more margin
             write_icon(f"vgui/class_sel_sm_steve_{team}", sel)
             if team == "blu":
                 write_icon("vgui/class_sel_sm_steve_inactive", tint(sel))
             write_icon(f"vgui/class_hud_steve_{team}", fit(render, (128, 128), fill=0.95))
             # Scoreboard / top-bar icons: 64x64 stock and 128x128 alt, alive and dead. RED is the "_red" set.
             suffix = "" if team == "blu" else "_red"
-            top = top_crop(render)
+            top = read_png(jar, "textures/item/diamond_pickaxe.png").convert("RGBA")  # Steve's scoreboard icon
             for rel, size in (("hud/leaderboard_class_steve", 64), ("vgui/class_icons/class_icon_orange_steve", 128)):
                 icon = fit(top, (size, size), fill=0.92)
                 write_icon(f"{rel}{suffix}", icon)
                 write_icon(f"{rel}{suffix}_d", tint(icon))
         log("  steve class icons  isometric render (class select, HUD, scoreboard) x BLU/RED")
+        # The class-select model panel's RED skin (the in-world skin is the stock BLU one).
+        red_skin = recolor(skin, steve_red)
+        write_vtf(out / "materials/steve/blocks/steve_red.vtf", [red_skin])
+        write_vmt(out / "materials/steve/blocks/steve_red.vmt", "UnlitGeneric", {
+            "$basetexture": "steve/blocks/steve_red", "$vertexcolor": "1", "$alphatest": "1", "$nocull": "1"})
+        manifest["files"].append("materials/steve/blocks/steve_red.vtf")
     # The white wireframe minecart shown over a rail (like the Engineer's blueprints).
     write_vmt(out / "materials/steve/ghost.vmt", "UnlitGeneric", {
         "$basetexture": "vgui/white", "$wireframe": "1", "$color": "[1 1 1]", "$additive": "1", "$ignorez": "0"})
