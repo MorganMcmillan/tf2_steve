@@ -49,6 +49,11 @@ enum class Texture : uint8_t {
     Vindicator,                              // entity/illager/vindicator (64x64)
     ItemSkeletonSpawnEgg, ItemWitherSkeletonSpawnEgg, ItemCreeperSpawnEgg, ItemVindicatorSpawnEgg,
     ItemStoneSword, ItemIronAxe,             // held by the wither skeleton and the vindicator
+    Ghast, GhastShooting,                    // entity/ghast/ghast, ghast_shooting (64x32)
+    Wither, WitherInvulnerable,              // entity/wither/wither, wither_invulnerable (64x64)
+    WitherArmor,                             // entity/wither/wither_armor: the shield, drawn additively
+    ItemGhastSpawnEgg,
+    ItemWitherSummon,                        // the soul sand and skulls that summon it (an isometric render)
 };
 
 struct MeshVertex {

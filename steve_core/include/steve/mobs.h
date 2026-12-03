@@ -9,6 +9,7 @@
 // into these once per Minecraft tick (20 Hz).
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -19,7 +20,11 @@
 
 namespace steve {
 
-enum class MobType : uint8_t { Zombie, Skeleton, WitherSkeleton, Creeper, Vindicator, Ravager, Ghast, Count };
+enum class MobType : uint8_t { Zombie, Skeleton, WitherSkeleton, Creeper, Vindicator, Ravager, Ghast, Wither, Count };
+
+// The ghast and the wither fly: no pathfinding, they steer themselves (GhastEntity.MoveHelperController,
+// WitherEntity.aiStep) and the game moves them with collision.
+inline bool mobFlies(MobType type) { return type == MobType::Ghast || type == MobType::Wither; }
 
 struct MobStats {
     const char* name;          // EntityType id, e.g. "zombie"
@@ -176,6 +181,113 @@ void creeperSwellScale(float swelling, float& horizontal, float& vertical);
 // CreeperRenderer.getOverlayColor: the white flash's strength (0..1), blinking as the fuse runs.
 float creeperFlashAlpha(float swelling);
 
+// --- Ghast ---
+// FlyingEntity.travel: in the air, velocity *= 0.91 each tick (no gravity).
+constexpr double kFlyingFriction = 0.91;
+// FireballAttackGoal: with a target within 64 blocks in sight it charges for 20 ticks (the warning cry at
+// 10, the open-mouthed face from 11), shoots, and waits 40 ticks; out of sight the charge runs back down.
+struct GhastAttack {
+    int chargeTime = 0;
+    bool charging() const { return chargeTime > 10; }
+    struct Result {
+        bool warn = false;   // GHAST_WARN (level event 1015)
+        bool shoot = false;  // GHAST_SHOOT and the fireball
+    };
+    // One tick with a target (distSqr between their positions) or without (the goal stops).
+    Result tick(bool hasTarget, double distSqr, bool canSee);
+};
+// RandomFlyGoal + MoveHelperController: it picks a spot within 16 blocks on each axis whenever it has none,
+// is there (within 1 block) or is over 60 blocks off, and every 2-6 ticks pushes 0.1 blocks/tick toward it,
+// if its box can get there in a straight line (canReach(dir, blocks)); if not, it gives up on that spot.
+struct GhastFlight {
+    Vec3d wanted{0, 0, 0};
+    bool moving = false;
+    int floatDuration = 0;
+    template <class CanReach>
+    Vec3d tick(const Vec3d& pos, JavaRandom& random, CanReach&& canReach) {
+        bool newSpot = !moving;
+        if (moving) {
+            const double dx = wanted.x - pos.x, dy = wanted.y - pos.y, dz = wanted.z - pos.z;
+            const double d = dx * dx + dy * dy + dz * dz;
+            newSpot = d < 1.0 || d > 3600.0;
+        }
+        if (newSpot) {
+            const double x = pos.x + (random.nextFloat() * 2.0f - 1.0f) * 16.0f;
+            const double y = pos.y + (random.nextFloat() * 2.0f - 1.0f) * 16.0f;
+            const double z = pos.z + (random.nextFloat() * 2.0f - 1.0f) * 16.0f;
+            wanted = Vec3d{x, y, z};
+            moving = true;
+        }
+        Vec3d impulse{0, 0, 0};
+        if (moving && floatDuration-- <= 0) {
+            floatDuration += random.nextInt(5) + 2;
+            Vec3d d{wanted.x - pos.x, wanted.y - pos.y, wanted.z - pos.z};
+            const double len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+            if (len > 1.0E-6) d = d * (1.0 / len);
+            if (canReach(d, static_cast<int>(std::ceil(len)))) impulse = d * 0.1;
+            else moving = false;
+        }
+        return impulse;
+    }
+};
+// FireballAttackGoal's shot: from 4 blocks ahead of the ghast (its yaw, Minecraft degrees) at half its height
+// plus 0.5, toward the middle of the target. `feet` is the ghast's position.
+void ghastFireballAim(const Vec3d& feet, float yawDeg, const Vec3d& targetFeet, double targetHeight, Vec3d& from,
+                      Vec3d& toward);
+
+// --- Wither ---
+// WitherEntity: it spawns invulnerable for 220 ticks, growing and healing 10 every 10 ticks from a third of its
+// health, then explodes (radius 7). Its main head fires a skull at its target every 40 ticks (RangedAttackGoal
+// within 20 blocks, once it's in sight); each side head picks its own target within 20 blocks and fires every
+// 40-60 ticks, or a "dangerous" skull at a random spot when it has been idle a while. When hurt it breaks the
+// blocks around it a second later; it heals 1 every second; below half health it's shielded ("powered").
+struct WitherBrain {
+    int invulnerableTicks = kSpawnTicks;
+    int tickCount = 0;
+    int nextHeadUpdate[2] = {0, 0};
+    int idleHeadUpdates[2] = {0, 0};
+    int destroyBlocksTick = 0;
+    int attackTime = -1;
+    int seeTime = 0;
+    static constexpr int kSpawnTicks = 220;
+    static constexpr float kSpawnExplosionRadius = 7.0f;
+    static constexpr float kSkullExplosionRadius = 1.0f;
+    static constexpr float kSkullDamage = 8.0f;   // WitherSkullEntity.onHit, half-hearts
+    static constexpr float kSkullKillHeal = 5.0f; // the wither heals when a skull kills
+    static constexpr int kAttackInterval = 40;
+    static constexpr float kAttackRadius = 20.0f;
+    bool invulnerable() const { return invulnerableTicks > 0; }
+    struct Result {
+        bool spawnBlast = false;   // the 7-block explosion as it finishes spawning (and WITHER_SPAWN)
+        float heal = 0.0f;         // half-hearts to heal this tick
+        bool destroyBlocks = false;// break the blocks around it (3x4x3 from its feet)
+        bool mainShot = false;     // the main head fires at its target
+    };
+    // customServerAiStep and the main head's RangedAttackGoal. distSqr is to the target's feet.
+    Result tick(bool hasTarget, double distSqr, bool canSee);
+    // WitherEntity.hurt (while not invulnerable): the blocks around it go in 20 ticks; the side heads hurry.
+    void hurt();
+    // One side head (0 or 1) this tick. `hasTarget`: it has one; `targetUsable`: alive, within 30 blocks and
+    // in sight. Fills what the head does; the game finds a new target when `pickTarget`.
+    struct HeadAction {
+        bool idleShot = false;    // a dangerous skull at a random spot within 10 (5 up or down) blocks
+        bool shoot = false;       // fire at its target
+        bool dropTarget = false;  // forget it
+        bool pickTarget = false;  // look for one
+    };
+    HeadAction headTick(int head, bool hasTarget, bool targetUsable, JavaRandom& random);
+};
+// WitherEntity.getHeadX/Y/Z: head 0 sits on top (3 blocks up), heads 1 and 2 to the sides (2.2 up, 1.3 out).
+Vec3d witherHeadPos(int head, const Vec3d& feet, float bodyYawDeg);
+// WitherEntity.aiStep's steering: with a target it climbs while below it (or below 5 blocks above it while
+// unshielded), and closes in horizontally until within 3 blocks. Returns the new velocity (blocks/tick).
+Vec3d witherSteer(const Vec3d& velocity, const Vec3d& feet, bool hasTarget, const Vec3d& targetFeet, bool powered);
+// LivingEntity.travel for the wither after it has moved: gravity, then drag (0.91 across, 0.98 up and down; on
+// the ground, the block's 0.6 slipperiness too).
+Vec3d witherDrag(const Vec3d& velocity, bool onGround);
+// WitherEntity.rotlerp: turn `from` toward `to` by at most `maxStep` degrees.
+float witherRotlerp(float from, float to, float maxStep);
+
 // LivingEntity.tickDeath: the body is removed 20 ticks after dying.
 constexpr int kMobDeathTicks = 20;
 // LivingEntity.hurtDuration: the red flash lasts 10 ticks.
@@ -201,6 +313,14 @@ struct MobPose {
     float drawTicks = -1.0f;
     // Creeper: getSwelling (0 until the fuse is lit).
     float swelling = 0.0f;
+    // Ghast: charging a fireball (the open-mouthed texture).
+    bool charging = false;
+    // Wither: spawning ticks left (it grows, flashing), whether its shield is up, and its side heads' aim
+    // relative to the body (degrees; yaw like headYaw, pitch positive down).
+    float invulnerableTicks = 0.0f;
+    bool powered = false;
+    float sideHeadYaw[2] = {0.0f, 0.0f};
+    float sideHeadPitch[2] = {0.0f, 0.0f};
     // Ticks since death plus the partial tick, or < 0 while alive (LivingRenderer's topple).
     float deathTicks = -1.0f;
     DyeColor team = DyeColor::Red;  // picks the red or blue texture
@@ -210,5 +330,12 @@ struct MobPose {
 void appendMobQuads(MobType type, const MobPose& pose, std::vector<Quad>& out);
 // The white overlay drawn over the mob (the creeper's flash), 0..1; the game draws it as a second pass.
 float mobWhiteOverlay(MobType type, const MobPose& pose);
+// WitherSkullRenderer: the wither skull projectile, GenericHeadModel's 8-pixel head (the wither texture at
+// 0,35; the flashing blue one when "dangerous"), centred on `pos`, turned to its flight (Minecraft degrees).
+void appendWitherSkullQuads(const Vec3d& pos, float yawDeg, float pitchDeg, bool dangerous, DyeColor team,
+                            std::vector<Quad>& out);
+// Quads drawn additively over the mob, in the same space (the wither's shield, WitherAuraLayer: its model
+// inflated 0.5, Texture::WitherArmor scrolling). Empty when there's none.
+void appendMobOverlayQuads(MobType type, const MobPose& pose, std::vector<Quad>& out);
 
 }  // namespace steve

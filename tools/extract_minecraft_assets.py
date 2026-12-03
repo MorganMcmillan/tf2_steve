@@ -172,6 +172,16 @@ SOUND_EVENTS = [
     "entity.vindicator.ambient",
     "entity.vindicator.hurt",
     "entity.vindicator.death",
+    "entity.ghast.ambient",
+    "entity.ghast.hurt",
+    "entity.ghast.death",
+    "entity.ghast.warn",
+    "entity.wither.ambient",
+    "entity.wither.hurt",
+    "entity.wither.death",
+    "entity.wither.shoot",
+    "entity.wither.spawn",
+    "entity.wither.break_block",
 ]
 
 # Steve's mobs: entity texture and SpawnEggItem colours (Items.java). Each team's texture comes from
@@ -184,6 +194,16 @@ MOBS = [
     ("wither_skeleton", "textures/entity/skeleton/wither_skeleton.png", 1315860, 4672845),
     ("creeper", "textures/entity/creeper/creeper.png", 894731, 0),
     ("vindicator", "textures/entity/illager/vindicator.png", 9804699, 2580065),
+    ("ghast", "textures/entity/ghast/ghast.png", 16382457, 12369084),
+]
+# Other mob textures, each in both teams' colours: the ghast's charging face and the wither, which is summoned
+# rather than hatched. (name, texture, additive): the wither's shield is drawn additively at half brightness
+# (WitherAuraLayer), so it's stored at half brightness.
+EXTRA_MOB_TEXTURES = [
+    ("ghast_shooting", "textures/entity/ghast/ghast_shooting.png", False),
+    ("wither", "textures/entity/wither/wither.png", False),
+    ("wither_invulnerable", "textures/entity/wither/wither_invulnerable.png", False),
+    ("wither_armor", "textures/entity/wither/wither_armor.png", True),
 ]
 
 # --------------------------------------------------------------------------
@@ -549,6 +569,50 @@ def iso_icon(top: Image.Image, left: Image.Image, right: Image.Image, size: int 
     return out
 
 
+def iso_scene(cubes, size: int) -> Image.Image:
+    """Several cubes in iso_icon's view, drawn back to front: each is (x, y, z, edge, top, left, right) in blocks,
+    x running toward the bottom right of the picture, z toward the top right, y up. The scene is scaled to fit."""
+    E, N, U = (1.0, 0.5), (1.0, -0.5), (0.0, -1.0)  # screen offset per block along x, z and y (unscaled)
+    def proj(x, y, z):
+        return (x * E[0] + z * N[0] + y * U[0], x * E[1] + z * N[1] + y * U[1])
+    pts = [proj(x + dx * e, y + dy * e, z + dz * e) for x, y, z, e, *_ in cubes
+           for dx in (0, 1) for dy in (0, 1) for dz in (0, 1)]
+    minx, maxx = min(p[0] for p in pts), max(p[0] for p in pts)
+    miny, maxy = min(p[1] for p in pts), max(p[1] for p in pts)
+    scale = size * 0.94 / max(maxx - minx, maxy - miny)
+    ox = (size - (maxx - minx) * scale) / 2 - minx * scale
+    oy = (size - (maxy - miny) * scale) / 2 - miny * scale
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    px = out.load()
+    def screen(p):
+        return (ox + p[0] * scale, oy + p[1] * scale)
+    # Farthest first: lower x, higher z, lower y.
+    for x, y, z, e, top, left, right in sorted(cubes, key=lambda c: (c[0] - c[2] + c[1])):
+        top_o = screen(proj(x, y + e, z + e))
+        faces = [
+            (top_o, (E[0] * e * scale, E[1] * e * scale), (-N[0] * e * scale, -N[1] * e * scale), top, 1.0),
+            (screen(proj(x, y + e, z)), (E[0] * e * scale, E[1] * e * scale), (-U[0] * e * scale, -U[1] * e * scale), left, 0.8),
+            (screen(proj(x + e, y + e, z)), (N[0] * e * scale, N[1] * e * scale), (-U[0] * e * scale, -U[1] * e * scale), right, 0.6),
+        ]
+        for o, a, b, img, shade in faces:
+            img = img.convert("RGBA")
+            det = a[0] * b[1] - a[1] * b[0]
+            if abs(det) < 1e-9:
+                continue
+            xs = [o[0], o[0] + a[0], o[0] + b[0], o[0] + a[0] + b[0]]
+            ys = [o[1], o[1] + a[1], o[1] + b[1], o[1] + a[1] + b[1]]
+            for py in range(max(0, int(min(ys))), min(size, int(max(ys)) + 1)):
+                for qx in range(max(0, int(min(xs))), min(size, int(max(xs)) + 1)):
+                    dx, dy = qx + 0.5 - o[0], py + 0.5 - o[1]
+                    u = (dx * b[1] - dy * b[0]) / det
+                    v = (a[0] * dy - a[1] * dx) / det
+                    if 0 <= u < 1 and 0 <= v < 1:
+                        r, g, bl, al = img.getpixel((min(img.width - 1, int(u * img.width)), min(img.height - 1, int(v * img.height))))
+                        if al > 0:
+                            px[qx, py] = (int(r * shade), int(g * shade), int(bl * shade), 255)
+    return out
+
+
 def first_frame(img: Image.Image) -> Image.Image:
     return img.crop((0, 0, img.width, img.width))
 
@@ -706,6 +770,49 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         write_icon("tnt_side", iso_icons["tnt_side"])
     if planks is not None:
         write_icon("oak_planks", iso_icon(planks, planks, planks, w=14 / 16, f=1 / 16))
+    # Mob textures beyond each mob's own (EXTRA_MOB_TEXTURES), in both teams' colours.
+    for name, path, additive in EXTRA_MOB_TEXTURES:
+        img = read_png(jar, path)
+        if img is None:
+            missing.append(name)
+            continue
+        img = img.convert("RGBA")
+        blu_mapper = getattr(team_recolors, f"{name}_blu", None)
+        for team, mapper in (("blu", blu_mapper), ("red", getattr(team_recolors, f"{name}_red"))):
+            team_img = team_recolors.recolor(img, mapper) if mapper else img
+            if additive:
+                r, g, b, a = team_img.split()
+                team_img = Image.merge("RGBA", (r.point(lambda c: c // 2), g.point(lambda c: c // 2), b.point(lambda c: c // 2), a))
+            rel = f"steve/mobs/{name}_{team}"
+            write_vtf(out / "materials" / f"{rel}.vtf", [team_img])
+            params = {"$basetexture": rel, "$vertexcolor": "1", "$nocull": "1"}
+            params.update({"$additive": "1", "$translucent": "1"} if additive else {"$alphatest": "1"})
+            write_vmt(out / "materials" / f"{rel}.vmt", "UnlitGeneric", params)
+            manifest["files"].append(f"materials/{rel}.vtf")
+    # The wither's "item": the T of soul sand with three wither skeleton skulls on top that summons it, as
+    # Minecraft draws blocks in the inventory. The skulls are SkullModel's 8x8x8 head (the wither skeleton
+    # texture's head, face toward the viewer's left).
+    soul_sand = read_png(jar, "textures/block/soul_sand.png")
+    skull_tex = read_png(jar, "textures/entity/skeleton/wither_skeleton.png")
+    if soul_sand is None or skull_tex is None:
+        missing.append("wither_summon")
+    else:
+        skull_tex = skull_tex.convert("RGBA")
+        skull_top, skull_face, skull_side = skull_tex.crop((8, 0, 16, 8)), skull_tex.crop((8, 8, 16, 16)), skull_tex.crop((0, 8, 8, 16))
+        cubes = [(0, 0, 0, 1, soul_sand, soul_sand, soul_sand)]
+        cubes += [(x, 1, 0, 1, soul_sand, soul_sand, soul_sand) for x in (-1, 0, 1)]
+        cubes += [(x + 0.25, 2, 0.25, 0.5, skull_top, skull_face, skull_side) for x in (-1, 0, 1)]
+        summon = iso_scene(cubes, 64)
+        sprite_imgs["wither_summon"] = summon
+        write_vtf(out / "materials/steve/items/wither_summon.vtf", [summon])
+        write_vmt(out / "materials/steve/items/wither_summon.vmt", "UnlitGeneric", {
+            "$basetexture": "steve/items/wither_summon", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
+        write_vmt(out / "materials/vgui/steve/items/wither_summon.vmt", "UnlitGeneric", {
+            "$basetexture": "steve/items/wither_summon", "$translucent": "1", "$vertexcolor": "1", "$vertexalpha": "1",
+            "$ignorez": "1", "$nocull": "1"})
+        manifest["files"].append("materials/steve/items/wither_summon.vtf")
+        team_sprites.append(("wither_summon", summon))  # the 3D held item's mask
+        iso_icons["wither_summon_large"] = iso_scene(cubes, 512)
     for icon, base in [("rail", "steve/blocks/rail"), ("minecart", "steve/items/minecart")]:
         if icon == "minecart" and cart_item is None:
             continue
@@ -723,6 +830,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     backpack["wool"] = iso_icons.get("red_wool")
     for mob, *_ in MOBS:
         backpack[f"{mob}_spawn_egg"] = sprite_imgs.get(f"{mob}_spawn_egg")
+    backpack["wither_summon"] = iso_icons.get("wither_summon_large")
     for name, img in backpack.items():
         if img is None:
             continue

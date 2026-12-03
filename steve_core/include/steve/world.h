@@ -213,6 +213,7 @@ struct FireballState {
     Vec3d power;      // xPower/yPower/zPower: acceleration per tick
     int ownerId = -1; // never hits this player (changes when it is reflected)
     BlockOwner owner; // who the explosion is credited to
+    float inertia = 0.95f;  // DamagingProjectileEntity.getInertia (a "dangerous" wither skull's is 0.73)
 };
 
 // A projectile's segment trace for one tick: Steve's blocks and brushes (nearest wins), then players.

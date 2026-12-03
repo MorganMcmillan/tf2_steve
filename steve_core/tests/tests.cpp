@@ -826,10 +826,10 @@ static void testWeapons() {
     CHECK(arrowDamage(3.0, 2.0, false, r) == 6);
     const int crit = arrowDamage(3.0, 2.0, true, r);
     CHECK(crit >= 6 && crit <= 10);
-    // Steve's bow: full-draw arrow (speed 3) does 1.5x vanilla (6 -> 9); crit adds up to i/2+1.
-    CHECK(arrowDamage(3.0, kBowArrowBaseDamage, false, r) == 9);
+    // Steve's bow uses vanilla damage: a full-draw arrow (speed 3) does 6; crit adds up to i/2+1.
+    CHECK(arrowDamage(3.0, kBowArrowBaseDamage, false, r) == 6);
     const int bowCrit = arrowDamage(3.0, kBowArrowBaseDamage, true, r);
-    CHECK(bowCrit >= 9 && bowCrit <= 14);
+    CHECK(bowCrit >= 6 && bowCrit <= 10);
 
     // bowShoot: too short a draw fires nothing; a full draw is a crit arrow with the buffed damage.
     JavaRandom br(7);
@@ -844,9 +844,11 @@ static void testWeapons() {
 
     CHECK(near(attackStrengthScale(12), 1.0) && attackStrengthScale(0) < 0.1f);
     MeleeState m;
-    m.fallDistance = 0.5f;
-    m.onGround = false;
+    m.onGround = false;  // in the air counts, even when rising (fallDistance 0)
     CHECK(isMeleeJumpCrit(m));
+    m.onGround = true;
+    CHECK(!isMeleeJumpCrit(m));
+    m.onGround = false;
     m.isPassenger = true;  // riding a minecart
     CHECK(!isMeleeJumpCrit(m));
     m.isPassenger = false;
@@ -1250,6 +1252,105 @@ static void testSkeletonCreeperVindicator() {
     CHECK(quads > 48 && quads != 54);
 }
 
+static void testGhastWither() {
+    CHECK(mobFlies(MobType::Ghast) && mobFlies(MobType::Wither) && !mobFlies(MobType::Zombie));
+    CHECK(mobStats(MobType::Wither).maxHealth == 300 && mobStats(MobType::Wither).armor == 4);
+
+    // FireballAttackGoal: warn at 10, shoot at 20, then 40 ticks of rest: a shot every 60 ticks.
+    GhastAttack attack;
+    int warnAt = -1, shots[2] = {-1, -1}, n = 0;
+    bool chargingSeen = false;
+    for (int t = 1; t <= 90 && n < 2; ++t) {
+        const GhastAttack::Result r = attack.tick(true, 100.0, true);
+        if (r.warn && warnAt < 0) warnAt = t;
+        if (r.shoot) shots[n++] = t;
+        if (attack.charging()) chargingSeen = true;
+    }
+    CHECK(warnAt == 10 && shots[0] == 20 && shots[1] == 80 && chargingSeen);
+    GhastAttack far;
+    CHECK(!far.tick(true, 70.0 * 70.0, true).shoot && far.chargeTime == 0);
+
+    // RandomFlyGoal + MoveHelperController: a spot within 16 blocks, pushed toward at 0.1 a nudge.
+    GhastFlight flight;
+    JavaRandom rnd(5);
+    const Vec3d pos{0, 80, 0};
+    const Vec3d impulse = flight.tick(pos, rnd, [](const Vec3d&, int) { return true; });
+    CHECK(flight.moving && std::fabs(flight.wanted.x) <= 16.0 && std::fabs(flight.wanted.y - 80.0) <= 16.0);
+    CHECK(std::fabs(std::sqrt(impulse.x * impulse.x + impulse.y * impulse.y + impulse.z * impulse.z) - 0.1) < 1e-9);
+    GhastFlight blocked;
+    blocked.tick(pos, rnd, [](const Vec3d&, int) { return false; });
+    CHECK(!blocked.moving);
+    // Its fireball starts 4 blocks ahead (facing south, yaw 0: +z) at 2.5 blocks up.
+    Vec3d from, toward;
+    ghastFireballAim(Vec3d{0, 64, 0}, 0.0f, Vec3d{0, 64, 20}, 1.8, from, toward);
+    CHECK(std::fabs(from.z - 4.0) < 1e-6 && std::fabs(from.y - 66.5) < 1e-6 && toward.z > 15.0 && toward.y < 0.0);
+    JavaRandom rnd2(9);
+    const FireballState ball = mobFireballLaunch(from, toward, 7, BlockOwner{}, rnd2);
+    CHECK(std::fabs(std::sqrt(ball.power.x * ball.power.x + ball.power.y * ball.power.y + ball.power.z * ball.power.z) - 0.1) < 1e-9);
+    CHECK(ball.ownerId == 7 && ball.inertia == 0.95f);
+
+    // Wither: invulnerable for 220 ticks healing 10 every 10, then the blast; skulls every 40 ticks after.
+    WitherBrain wither;
+    int blastAt = -1, firstShot = -1, secondShot = -1;
+    float healed = 0;
+    for (int t = 1; t <= 320; ++t) {
+        const WitherBrain::Result r = wither.tick(true, 100.0, true);
+        if (t <= 220) healed += r.heal;
+        if (r.spawnBlast) blastAt = t;
+        if (r.mainShot) { if (firstShot < 0) firstShot = t; else if (secondShot < 0) secondShot = t; }
+    }
+    CHECK(blastAt == 220 && healed == 220.0f && !wither.invulnerable());
+    CHECK(firstShot == 261 && secondShot == 301);
+    // Hurt: the blocks around it go 20 ticks later.
+    wither.hurt();
+    int destroyAt = -1;
+    for (int t = 1; t <= 25; ++t) if (wither.tick(false, 0, false).destroyBlocks) destroyAt = t;
+    CHECK(destroyAt == 20);
+    // Side heads: a usable target is shot; no target means looking for one.
+    JavaRandom rnd3(3);
+    WitherBrain heads;
+    heads.invulnerableTicks = 0;
+    heads.tickCount = 100;
+    CHECK(heads.headTick(0, true, true, rnd3).shoot && heads.nextHeadUpdate[0] >= 140);
+    CHECK(heads.headTick(1, false, false, rnd3).pickTarget);
+    // Steering: below its target it climbs; far off it closes in.
+    const Vec3d v = witherSteer(Vec3d{0, 0, 0}, Vec3d{0, 64, 0}, true, Vec3d{10, 64, 0}, false);
+    CHECK(v.y > 0.25 && v.x > 0.25);
+    const Vec3d shielded = witherSteer(Vec3d{0, 0, 0}, Vec3d{0, 66, 0}, true, Vec3d{0, 64, 0}, true);
+    CHECK(shielded.y == 0.0);
+    CHECK(std::fabs(witherRotlerp(0.0f, 90.0f, 10.0f) - 10.0f) < 1e-6f && std::fabs(witherRotlerp(170.0f, -170.0f, 40.0f) - 190.0f) < 1e-4f);
+    const Vec3d side = witherHeadPos(1, Vec3d{0, 64, 0}, 0.0f);
+    CHECK(std::fabs(side.x - 1.3) < 1e-6 && std::fabs(side.y - 66.2) < 1e-6);
+
+    // Models: the ghast is a 4.5-scale cube with nine tentacles hanging below its feet; the wither stands
+    // about 3.5 blocks tall (2x scale), half that while it spawns, and its shield is drawn only when powered.
+    MobPose pose;
+    pose.position = Vec3d{0, 64, 0};
+    std::vector<Quad> quads;
+    appendMobQuads(MobType::Ghast, pose, quads);
+    float minY = 1e9f, maxY = -1e9f;
+    for (const Quad& q : quads) for (const MeshVertex& mv : q.v) { minY = std::min(minY, mv.y); maxY = std::max(maxY, mv.y); }
+    CHECK(quads.size() == 60 && maxY > 67.9f && maxY < 68.2f && minY < 61.0f);
+    quads.clear();
+    appendMobQuads(MobType::Wither, pose, quads);
+    maxY = -1e9f;
+    for (const Quad& q : quads) for (const MeshVertex& mv : q.v) maxY = std::max(maxY, mv.y);
+    CHECK(quads.size() == 54 && maxY > 66.9f && maxY < 68.0f);
+    std::vector<Quad> overlay;
+    appendMobOverlayQuads(MobType::Wither, pose, overlay);
+    CHECK(overlay.empty());
+    pose.powered = true;
+    appendMobOverlayQuads(MobType::Wither, pose, overlay);
+    CHECK(overlay.size() == 54 && overlay[0].texture == Texture::WitherArmor);
+    pose.powered = false;
+    pose.invulnerableTicks = 220.0f;
+    quads.clear();
+    appendMobQuads(MobType::Wither, pose, quads);
+    float spawnMax = -1e9f;
+    for (const Quad& q : quads) for (const MeshVertex& mv : q.v) spawnMax = std::max(spawnMax, mv.y);
+    CHECK(spawnMax < maxY - 0.5f && quads[0].texture == Texture::WitherInvulnerable);
+}
+
 static void testRavager() {
     const MobStats& r = mobStats(MobType::Ravager);
     CHECK(r.maxHealth == 100 && r.attackDamage == 12 && r.width == 1.95f && r.height == 2.2f);
@@ -1420,6 +1521,7 @@ int main() {
     testMobs();
     testRavager();
     testSkeletonCreeperVindicator();
+    testGhastWither();
     testCooldownOverlay();
     std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);
     return g_failures == 0 ? 0 : 1;

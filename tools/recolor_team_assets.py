@@ -44,6 +44,11 @@ TEXTURES = {
     "wither_skeleton": "assets/minecraft/textures/entity/skeleton/wither_skeleton.png",
     "creeper": "assets/minecraft/textures/entity/creeper/creeper.png",
     "vindicator": "assets/minecraft/textures/entity/illager/vindicator.png",
+    "ghast": "assets/minecraft/textures/entity/ghast/ghast.png",
+    "ghast_shooting": "assets/minecraft/textures/entity/ghast/ghast_shooting.png",
+    "wither": "assets/minecraft/textures/entity/wither/wither.png",
+    "wither_invulnerable": "assets/minecraft/textures/entity/wither/wither_invulnerable.png",
+    "wither_armor": "assets/minecraft/textures/entity/wither/wither_armor.png",
 }
 
 
@@ -160,6 +165,38 @@ def vindicator_blu(x, y, h, s, v):
     return None
 
 
+# The ghast is white like bone: a pale team wash (its dark eyes and mouth barely
+# change). The wither is near-black like the wither skeleton, and its spawning
+# texture a pale blue-white, so both get the wither skeleton's deeper tint and
+# a light wash respectively. Its shield is a blue swirl: RED turns it red.
+def ghast_red(x, y, h, s, v):
+    return (2, 0.3 * v, v)
+
+
+def ghast_blu(x, y, h, s, v):
+    return (207, 0.34 * v, v)
+
+
+ghast_shooting_red, ghast_shooting_blu = ghast_red, ghast_blu
+wither_red, wither_blu = wither_skeleton_red, wither_skeleton_blu
+
+
+def wither_invulnerable_red(x, y, h, s, v):
+    return (2, 0.35 * v, v)
+
+
+def wither_invulnerable_blu(x, y, h, s, v):
+    return None  # already blue-white
+
+
+def wither_armor_red(x, y, h, s, v):
+    return None if s < 0.05 else (2, s, v)
+
+
+def wither_armor_blu(x, y, h, s, v):
+    return None
+
+
 # --- TNT: RED -> BLU ----------------------------------------------------------
 # Only the saturated red/orange pixels move; the grey sticks, white label and
 # dark navy "TNT" lettering are not red and stay as they are.
@@ -249,7 +286,8 @@ def main() -> None:
     results["zombie_red"] = recolor(tex["zombie"], zombie_red)
     results["ravager_red"] = recolor(tex["ravager"], ravager_red)
     results["ravager_blu"] = recolor(tex["ravager"], ravager_blu)
-    for mob in ("skeleton", "wither_skeleton", "creeper", "vindicator"):
+    for mob in ("skeleton", "wither_skeleton", "creeper", "vindicator", "ghast", "ghast_shooting", "wither",
+                "wither_invulnerable", "wither_armor"):
         results[f"{mob}_red"] = recolor(tex[mob], globals()[f"{mob}_red"])
         results[f"{mob}_blu"] = recolor(tex[mob], globals()[f"{mob}_blu"])
 
@@ -274,7 +312,8 @@ def main() -> None:
                    [tex["fire_charge"], results["fire_charge_red"], results["fire_charge_blu"]]))
     sheets.append(("zombie  BLU(orig) | RED", [tex["zombie"], results["zombie_red"]]))
     sheets.append(("ravager  orig | RED | BLU", [tex["ravager"], results["ravager_red"], results["ravager_blu"]]))
-    for mob in ("skeleton", "wither_skeleton", "creeper", "vindicator"):
+    for mob in ("skeleton", "wither_skeleton", "creeper", "vindicator", "ghast", "ghast_shooting", "wither",
+                "wither_invulnerable", "wither_armor"):
         sheets.append((f"{mob}  orig | RED | BLU", [tex[mob], results[f"{mob}_red"], results[f"{mob}_blu"]]))
     build_preview(sheets, args.out / "preview.png")
     print(f"wrote {len(results)} textures and preview.png to {args.out}")

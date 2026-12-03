@@ -22,10 +22,8 @@ float bowPowerForTime(int ticksDrawn);
 inline bool bowCanFire(float power) { return power >= 0.1f; }
 // Velocity is power * 3 blocks/tick; a full draw (power == 1) is a crit arrow.
 inline float bowVelocity(float power) { return power * 3.0f; }
-// Steve balance: bow arrows hit 1.5x harder than vanilla (vanilla baseDamage is 2.0). Set this as
-// ArrowState::baseDamage when the bow fires; the crossbow keeps the default.
-constexpr double kBowDamageMultiplier = 1.5;
-constexpr double kBowArrowBaseDamage = 2.0 * kBowDamageMultiplier;
+// Bow arrows use vanilla damage (baseDamage 2.0). Set this as ArrowState::baseDamage when the bow fires.
+constexpr double kBowArrowBaseDamage = 2.0;
 inline bool bowIsCrit(float power) { return power == 1.0f; }
 
 // --- Crossbow (multishot) ---
@@ -75,6 +73,10 @@ constexpr double kFireballSpawnDistance = 1.0; // ahead of the shooter's eye, cl
 // A fireball leaving the shooter's eye along its view: it starts at rest and accelerates
 // (top speed 0.1 * 0.95 / 0.05 = 1.9 blocks/tick).
 FireballState fireballLaunch(float pitchDeg, float yawDeg, const Vec3d& eyePos, int ownerId, const BlockOwner& owner);
+// A mob's fireball or wither skull (GhastEntity's FireballAttackGoal, WitherEntity.performRangedAttack): from
+// `from` toward `toward` (a direction, any length), scattered and accelerating like the constructor does.
+FireballState mobFireballLaunch(const Vec3d& from, const Vec3d& toward, int ownerId, const BlockOwner& owner,
+                                JavaRandom& random);
 // Reflection (TF2 airblast, like DamagingProjectileEntity.hurt): send it along `dir` at its current
 // speed, accelerating that way, now owned and credited to the reflector.
 void fireballRedirect(FireballState& fireball, const Vec3d& dir, int newOwnerId, const BlockOwner& newOwner);
@@ -94,7 +96,8 @@ struct MeleeState {
     bool isPassenger = false;     // riding a minecart
     bool sprinting = false;
 };
-// The jump-crit condition. Steve turns it into a TF2 mini-crit.
+// The sword crit condition: Steve is in the air (not on ground, ladder, in water or riding), regardless of
+// whether he is rising or falling. Steve turns it into a full TF2 crit.
 bool isMeleeJumpCrit(const MeleeState& s);
 // Damage multiplier from attack strength: 0.2 + s^2 * 0.8.
 inline float meleeStrengthMultiplier(float s) { return 0.2f + s * s * 0.8f; }

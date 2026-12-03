@@ -39,7 +39,7 @@ The stock kit stays simple (sword, bow, build tools); the more complex weapons s
 | Primary (alternate) | Multishot crossbow | Close-range, shotgun-like | Candidate alternate. |
 | Secondary | TNT (stock) | Area damage and traps | Costs metal; see Build system. |
 | Secondary (alternate) | Fishing rod | Pulls an enemy | Replaces TNT when equipped. Held for review. Pulling an enemy onto TNT or a sword is a stun-and-gun risk, so if kept it needs a short, partial pull on a long cooldown. |
-| Melee | Sword | Melee | Minecraft jump-crits (hitting while falling) become TF2 mini-crits. |
+| Melee | Sword | Melee | Hitting while in the air (rising or falling) is a full TF2 crit. |
 | Build tools | Wool, minecart rails | Defense and map control | Cost metal; see Build system. |
 | Utility | Flint and steel | Lights TNT and fire | Free to use; replaces the pressure plate. See Build system. |
 

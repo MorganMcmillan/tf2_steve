@@ -70,7 +70,7 @@ Each item is tagged:
 |---|---|---|
 | `item.BowItem` (charge → velocity), `entity.projectile.AbstractArrowEntity`/`ArrowEntity` | Adapt | Charge curve and arc. Damage tuned below the Huntsman |
 | `item.CrossbowItem` (multishot spread) | Adapt | Alternate primary |
-| `entity.player.PlayerEntity.attack` (crit condition: falling, not on ground, not in water) | Port (logic only) | Jump-crit → mini-crit |
+| `entity.player.PlayerEntity.attack` (crit condition: not on ground, not in water; falling no longer required) | Port (logic only) | Air-crit → full crit |
 | `item.SwordItem` | Skip | Plain TF2 melee |
 | `item.FishingRodItem`, `entity.projectile.FishingBobberEntity.bringInHookedEntity` ✓ | Adapt, on hold | Only if the rod is kept |
 

@@ -31,6 +31,8 @@ const MobStats kMobStats[static_cast<int>(MobType::Count)] = {
     {"vindicator",      24,  13,  0.35f, 12,   0,   0.6f, 1.95f, 1.6575f, 0.9375f, 9804699, 2580065, 0.35f, 0.6f, 75, 0.0f, 0.6f, 1.0f},
     {"ravager",         100, 12,  0.3f,  32,   0,   1.95f, 2.2f, 1.87f,  1.0f,   7697520,  5984329,  0.35f, 1.0f, 45, 1.5f, 1.85f, 1.0f},
     {"ghast",           10,  6,   0.7f,  100,  0,   4.0f, 4.0f,  2.6f,   4.5f,   16382457, 12369084, 0.7f,  0.6f, 75, 0.0f, 4.0f,  1.0f},
+    // The wither's damage is its skull's (WitherSkullEntity.onHit: 8); no spawn egg (it's summoned).
+    {"wither",          300, 8,   0.6f,  40,   4,   0.9f, 3.5f,  2.975f, 2.0f,   0,        0,        0.6f,  0.6f, 75, 0.0f, 0.9f,  1.0f},
 };
 
 struct V3 {
@@ -81,11 +83,13 @@ struct Placement {
     Texture texture;
     DyeColor color;
     float stretchXZ = 1.0f, stretchY = 1.0f;  // the creeper's swell (CreeperRenderer.scale)
+    float modelShiftY = 0.0f;  // blocks down, inside the model's own space (GhastModel.render's translate 0.6)
 };
 
 // A point in model space (blocks, y down) to grid space: LivingRenderer's scale(-1, -1, 1), the renderer's
 // scale and translate(0, -1.501, 0), then the death topple and the body's yaw.
 V3 placeModelPoint(V3 m, const Placement& pl) {
+    m.y += pl.modelShiftY;
     m = {-m.x * pl.scale * pl.stretchXZ, (1.501f - m.y) * pl.scale * pl.stretchY, m.z * pl.scale * pl.stretchXZ};
     if (pl.deathAngle != 0.0f) m = rotateRad(m, Axis::Z, pl.deathAngle * kDegToRad);
     m = rotateRad(m, Axis::Y, (180.0f - pl.bodyYaw) * kDegToRad);
@@ -479,6 +483,59 @@ void appendRavager(const MobPose& pose, const Placement& pl, std::vector<Quad>& 
     appendCuboid({64, 0, -4, 0, -4, 8, 37, 8, 0.0f, true}, leg3, pl, out);
 }
 
+// --- GhastModel ---
+// A 16-pixel cube with nine tentacles hanging from its underside, their lengths from Random(1660), swaying.
+void appendGhast(const MobPose& pose, const Placement& pl, std::vector<Quad>& out) {
+    Part body;
+    body.y = 8.0f;
+    appendCuboid({0, 0, -8, -8, -8, 16, 16, 16, 0.0f, false}, body, pl, out);
+    JavaRandom random(1660);
+    for (int i = 0; i < 9; ++i) {
+        Part t;
+        t.x = ((static_cast<float>(i % 3) - static_cast<float>(i / 3 % 2) * 0.5f + 0.25f) / 2.0f * 2.0f - 1.0f) * 5.0f;
+        t.z = (static_cast<float>(i / 3) / 2.0f * 2.0f - 1.0f) * 5.0f;
+        t.y = 15.0f;
+        t.xRot = 0.2f * std::sin(pose.ageInTicks * 0.3f + static_cast<float>(i)) + 0.4f;
+        const int length = random.nextInt(7) + 8;
+        appendCuboid({0, 0, -1, 0, -1, 2, length, 2, 0.0f, false}, t, pl, out);
+    }
+}
+
+// --- WitherModel ---
+// Three heads on a spine and ribcage that sway; `inflate` draws it again 0.5 bigger for the shield.
+void appendWitherModel(const MobPose& pose, float inflate, const Placement& pl, std::vector<Quad>& out) {
+    const float c = std::cos(pose.ageInTicks * 0.1f);
+    Part spine, ribs, tail, head0, head1, head2;
+    ribs.x = -2.0f; ribs.y = 6.9f; ribs.z = -0.5f;
+    ribs.xRot = (0.065f + 0.05f * c) * kPi;
+    tail.x = -2.0f;
+    tail.y = 6.9f + std::cos(ribs.xRot) * 10.0f;
+    tail.z = -0.5f + std::sin(ribs.xRot) * 10.0f;
+    tail.xRot = (0.265f + 0.1f * c) * kPi;
+    head0.yRot = pose.headYaw * kDegToRad;
+    head0.xRot = pose.headPitch * kDegToRad;
+    head1.x = -8.0f; head1.y = 4.0f;
+    head1.yRot = pose.sideHeadYaw[0] * kDegToRad;
+    head1.xRot = pose.sideHeadPitch[0] * kDegToRad;
+    head2.x = 10.0f; head2.y = 4.0f;
+    head2.yRot = pose.sideHeadYaw[1] * kDegToRad;
+    head2.xRot = pose.sideHeadPitch[1] * kDegToRad;
+    appendCuboid({0, 0, -4, -4, -4, 8, 8, 8, inflate, false}, head0, pl, out);
+    appendCuboid({32, 0, -4, -4, -4, 6, 6, 6, inflate, false}, head1, pl, out);
+    appendCuboid({32, 0, -4, -4, -4, 6, 6, 6, inflate, false}, head2, pl, out);
+    appendCuboid({0, 16, -10, 3.9f, -0.5f, 20, 3, 3, inflate, false}, spine, pl, out);
+    appendCuboid({0, 22, 0, 0, 0, 3, 10, 3, inflate, false}, ribs, pl, out);
+    appendCuboid({24, 22, -4, 1.5f, 0.5f, 11, 2, 2, inflate, false}, ribs, pl, out);
+    appendCuboid({24, 22, -4, 4.0f, 0.5f, 11, 2, 2, inflate, false}, ribs, pl, out);
+    appendCuboid({24, 22, -4, 6.5f, 0.5f, 11, 2, 2, inflate, false}, ribs, pl, out);
+    appendCuboid({12, 22, 0, 0, 0, 3, 6, 3, inflate, false}, tail, pl, out);
+}
+
+// WitherRenderer: scale 2, smaller while it spawns (half size at the start, growing over the 220 ticks).
+float witherScale(float invulnerableTicks) {
+    return 2.0f - (invulnerableTicks > 0.0f ? invulnerableTicks / 220.0f * 0.5f : 0.0f);
+}
+
 }  // namespace
 
 const MobStats& mobStats(MobType type) {
@@ -616,6 +673,176 @@ float creeperFlashAlpha(float swelling) {
 
 float mobWhiteOverlay(MobType type, const MobPose& pose) {
     return type == MobType::Creeper && pose.deathTicks < 0.0f ? creeperFlashAlpha(pose.swelling) : 0.0f;
+}
+
+GhastAttack::Result GhastAttack::tick(bool hasTarget, double distSqr, bool canSee) {
+    Result r;
+    if (!hasTarget) {
+        chargeTime = 0;  // start() resets it when the goal next runs
+        return r;
+    }
+    if (distSqr < 4096.0 && canSee) {
+        ++chargeTime;
+        if (chargeTime == 10) r.warn = true;
+        if (chargeTime == 20) {
+            r.shoot = true;
+            chargeTime = -40;
+        }
+    } else if (chargeTime > 0) {
+        --chargeTime;
+    }
+    return r;
+}
+
+void ghastFireballAim(const Vec3d& feet, float yawDeg, const Vec3d& targetFeet, double targetHeight, Vec3d& from,
+                      Vec3d& toward) {
+    // Entity.getViewVector with the ghast's yaw (it never pitches).
+    const double yaw = yawDeg * kDegToRad;
+    const double vx = -std::sin(yaw), vz = std::cos(yaw);
+    from = Vec3d{feet.x + vx * 4.0, feet.y + 4.0 / 2.0 + 0.5, feet.z + vz * 4.0};
+    toward = Vec3d{targetFeet.x - from.x, targetFeet.y + targetHeight / 2.0 - from.y, targetFeet.z - from.z};
+}
+
+WitherBrain::Result WitherBrain::tick(bool hasTarget, double distSqr, bool canSee) {
+    (void)distSqr;
+    Result r;
+    ++tickCount;
+    if (invulnerableTicks > 0) {
+        const int left = invulnerableTicks - 1;
+        if (left <= 0) r.spawnBlast = true;
+        invulnerableTicks = left;
+        if (tickCount % 10 == 0) r.heal += 10.0f;
+        return r;  // DoNothingGoal: no attacks while spawning
+    }
+    // RangedAttackGoal (1.0, 40, 40, 20): once it has seen its target, a skull every 40 ticks.
+    if (hasTarget) {
+        seeTime = canSee ? seeTime + 1 : 0;
+        if (--attackTime == 0) {
+            if (canSee) {
+                r.mainShot = true;  // RangedAttackGoal shoots at any range it can see (20 only stops it closing in)
+                attackTime = kAttackInterval;
+            }
+        } else if (attackTime < 0) {
+            attackTime = kAttackInterval;
+        }
+    } else {
+        seeTime = 0;
+        attackTime = -1;
+    }
+    if (destroyBlocksTick > 0 && --destroyBlocksTick == 0) r.destroyBlocks = true;
+    if (tickCount % 20 == 0) r.heal += 1.0f;
+    return r;
+}
+
+void WitherBrain::hurt() {
+    if (destroyBlocksTick <= 0) destroyBlocksTick = 20;
+    idleHeadUpdates[0] += 3;
+    idleHeadUpdates[1] += 3;
+}
+
+WitherBrain::HeadAction WitherBrain::headTick(int head, bool hasTarget, bool targetUsable, JavaRandom& random) {
+    HeadAction a;
+    if (invulnerableTicks > 0 || tickCount < nextHeadUpdate[head]) return a;
+    nextHeadUpdate[head] = tickCount + 10 + random.nextInt(10);
+    // Normal difficulty: an idle head lobs a dangerous skull somewhere near.
+    if (idleHeadUpdates[head]++ > 15) {
+        a.idleShot = true;
+        idleHeadUpdates[head] = 0;
+    }
+    if (hasTarget) {
+        if (!targetUsable) {
+            a.dropTarget = true;
+        } else {
+            a.shoot = true;
+            nextHeadUpdate[head] = tickCount + 40 + random.nextInt(20);
+            idleHeadUpdates[head] = 0;
+        }
+    } else {
+        a.pickTarget = true;
+    }
+    return a;
+}
+
+Vec3d witherHeadPos(int head, const Vec3d& feet, float bodyYawDeg) {
+    if (head <= 0) return Vec3d{feet.x, feet.y + 3.0, feet.z};
+    const double f = (bodyYawDeg + 180.0 * (head - 1)) * kDegToRad;
+    return Vec3d{feet.x + std::cos(f) * 1.3, feet.y + 2.2, feet.z + std::sin(f) * 1.3};
+}
+
+Vec3d witherSteer(const Vec3d& velocity, const Vec3d& feet, bool hasTarget, const Vec3d& targetFeet, bool powered) {
+    Vec3d v{velocity.x, velocity.y * 0.6, velocity.z};
+    if (hasTarget) {
+        if (feet.y < targetFeet.y || (!powered && feet.y < targetFeet.y + 5.0)) {
+            double dy = std::max(0.0, v.y);
+            dy += 0.3 - dy * 0.6;
+            v.y = dy;
+        }
+        const double dx = targetFeet.x - feet.x, dz = targetFeet.z - feet.z;
+        if (dx * dx + dz * dz > 9.0) {
+            const double len = std::sqrt(dx * dx + dz * dz);
+            v.x += dx / len * 0.3 - v.x * 0.6;
+            v.z += dz / len * 0.3 - v.z * 0.6;
+        }
+    }
+    return v;
+}
+
+Vec3d witherDrag(const Vec3d& velocity, bool onGround) {
+    const double friction = onGround ? 0.6 * 0.91 : 0.91;
+    return Vec3d{velocity.x * friction, (velocity.y - 0.08) * 0.98, velocity.z * friction};
+}
+
+float witherRotlerp(float from, float to, float maxStep) {
+    float f = std::fmod(to - from, 360.0f);
+    if (f >= 180.0f) f -= 360.0f;
+    if (f < -180.0f) f += 360.0f;
+    f = std::min(std::max(f, -maxStep), maxStep);
+    return from + f;
+}
+
+void appendWitherSkullQuads(const Vec3d& pos, float yawDeg, float pitchDeg, bool dangerous, DyeColor team,
+                            std::vector<Quad>& out) {
+    // The renderer's scale(-1, -1, 1) with no yaw turn or 1.501 drop (placeModelPoint's, undone here).
+    Placement pl;
+    pl.position = Vec3d{pos.x, pos.y - 0.25, pos.z};
+    pl.bodyYaw = 180.0f;
+    pl.scale = 1.0f;
+    pl.deathAngle = 0.0f;
+    pl.yOffset = -1.501f;
+    pl.texW = 64;
+    pl.texH = 64;
+    pl.texture = dangerous ? Texture::WitherInvulnerable : Texture::Wither;
+    pl.color = team;
+    Part head;
+    head.yRot = yawDeg * kDegToRad;
+    head.xRot = pitchDeg * kDegToRad;
+    appendCuboid({0, 35, -4, -8, -4, 8, 8, 8, 0.0f, false}, head, pl, out);
+}
+
+void appendMobOverlayQuads(MobType type, const MobPose& pose, std::vector<Quad>& out) {
+    if (type != MobType::Wither || !pose.powered || pose.deathTicks >= 0.0f) return;
+    Placement pl;
+    pl.position = pose.position;
+    pl.bodyYaw = pose.bodyYaw;
+    pl.scale = witherScale(pose.invulnerableTicks);
+    pl.deathAngle = 0.0f;
+    pl.yOffset = 0.0f;
+    pl.texW = 64;
+    pl.texH = 64;
+    pl.texture = Texture::WitherArmor;
+    pl.color = pose.team;
+    const size_t first = out.size();
+    appendWitherModel(pose, 0.5f, pl, out);
+    // WitherAuraLayer's texture matrix: it scrolls, swaying across and creeping down.
+    const float t = pose.ageInTicks;
+    const float du = std::cos(t * 0.02f) * 3.0f, dv = t * 0.01f;
+    for (size_t i = first; i < out.size(); ++i) {
+        for (MeshVertex& v : out[i].v) {
+            v.u += du;
+            v.v += dv;
+        }
+        out[i].cutout = false;
+    }
 }
 
 float mobHitKnockback(MobType type) {
@@ -760,6 +987,26 @@ void appendMobQuads(MobType type, const MobPose& pose, std::vector<Quad>& out) {
             pl.texH = 64;
             applyDeath(pose.deathTicks, stats.width * 0.5f, pl);
             appendVindicator(pose, pl, out);
+            break;
+        }
+        case MobType::Ghast: {
+            pl.texture = pose.charging ? Texture::GhastShooting : Texture::Ghast;
+            pl.texW = 64;
+            pl.texH = 32;
+            pl.modelShiftY = 0.6f;
+            applyDeath(pose.deathTicks, 0.5f, pl);
+            appendGhast(pose, pl, out);
+            break;
+        }
+        case MobType::Wither: {
+            // WitherRenderer: the flashing texture while it spawns (solid for the first 140 ticks).
+            const int invul = static_cast<int>(pose.invulnerableTicks);
+            pl.texture = invul > 0 && (invul > 80 || invul / 5 % 2 != 1) ? Texture::WitherInvulnerable : Texture::Wither;
+            pl.texW = 64;
+            pl.texH = 64;
+            pl.scale = witherScale(pose.invulnerableTicks);
+            applyDeath(pose.deathTicks, 0.4f, pl);
+            appendWitherModel(pose, 0.0f, pl, out);
             break;
         }
         case MobType::Ravager: {

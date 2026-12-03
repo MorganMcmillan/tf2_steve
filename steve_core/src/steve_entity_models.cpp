@@ -568,6 +568,8 @@ const char* spriteMaskName(Texture t) {
         case Texture::ItemVindicatorSpawnEgg: return "vindicator_spawn_egg";
         case Texture::ItemStoneSword: return "stone_sword";
         case Texture::ItemIronAxe: return "iron_axe";
+        case Texture::ItemGhastSpawnEgg: return "ghast_spawn_egg";
+        case Texture::ItemWitherSummon: return "wither_summon";
         default: return nullptr;
     }
 }
@@ -673,6 +675,8 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
         case HeldItem::SpawnEggWitherSkeleton: appendSprite(Texture::ItemWitherSkeletonSpawnEgg, quads); break;
         case HeldItem::SpawnEggCreeper: appendSprite(Texture::ItemCreeperSpawnEgg, quads); break;
         case HeldItem::SpawnEggVindicator: appendSprite(Texture::ItemVindicatorSpawnEgg, quads); break;
+        case HeldItem::SpawnEggGhast: appendSprite(Texture::ItemGhastSpawnEgg, quads); break;
+        case HeldItem::WitherSummon: appendSprite(Texture::ItemWitherSummon, quads); break;
         case HeldItem::Bow: {
             // bow.json overrides: pull >= 0.65 -> pulling_1, >= 0.9 -> pulling_2 (BowItem.getPowerForTime).
             Texture t = Texture::ItemBow;

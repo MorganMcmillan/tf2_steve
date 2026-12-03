@@ -83,7 +83,7 @@ float attackStrengthScale(int ticksSinceLastSwing, float attackSpeed, float adju
 }
 
 bool isMeleeJumpCrit(const MeleeState& s) {
-    return s.attackStrength > 0.9f && s.fallDistance > 0.0f && !s.onGround && !s.onLadder && !s.inWater &&
+    return s.attackStrength > 0.9f && !s.onGround && !s.onLadder && !s.inWater &&
            !s.isPassenger && !s.sprinting;
 }
 
@@ -200,7 +200,7 @@ ProjectileTickResult SteveWorld::tickFireball(FireballState& fireball) {
     if (result.kind != ProjectileTickResult::Kind::Flying) return result;
     // Free flight: move, then accelerate by power with inertia 0.95; no gravity.
     fireball.pos = fireball.pos + fireball.delta;
-    fireball.delta = (fireball.delta + fireball.power) * static_cast<double>(kFireballInertia);
+    fireball.delta = (fireball.delta + fireball.power) * static_cast<double>(fireball.inertia);
     result.location = fireball.pos;
     return result;
 }
@@ -217,6 +217,22 @@ FireballState fireballLaunch(float pitchDeg, float yawDeg, const Vec3d& eyePos, 
     f.pos = eyePos + dir * kFireballSpawnDistance;
     f.delta = {0, 0, 0};
     f.power = dir * kFireballAcceleration;
+    f.ownerId = ownerId;
+    f.owner = owner;
+    return f;
+}
+
+FireballState mobFireballLaunch(const Vec3d& from, const Vec3d& toward, int ownerId, const BlockOwner& owner,
+                                JavaRandom& random) {
+    // DamagingProjectileEntity(type, shooter, x, y, z, world): the direction scattered by gaussian * 0.4 on each
+    // axis, then normalised to an acceleration of 0.1. It starts at rest.
+    Vec3d dir{toward.x + random.nextGaussian() * 0.4, toward.y + random.nextGaussian() * 0.4,
+              toward.z + random.nextGaussian() * 0.4};
+    const double len = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+    FireballState f;
+    f.pos = from;
+    f.delta = {0, 0, 0};
+    f.power = len > 1.0E-6 ? dir * (kFireballAcceleration / len) : Vec3d{0, 0, 0};
     f.ownerId = ownerId;
     f.owner = owner;
     return f;
