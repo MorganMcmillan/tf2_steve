@@ -1,9 +1,7 @@
 // SteveWorld: the server-side simulation of Steve's blocks. Stands in for
 // net.minecraft.world.World in the ported code:
 //   - setBlock / neighbour updates / onPlace / onRemove     (World, Chunk, Block)
-//   - redstone signals from pressure plates                (World.getSignal ...)
 //   - scheduled block ticks                                (ServerTickList)
-//   - pressure plates                                      (AbstractPressurePlateBlock)
 //   - TNT blocks, primed TNT and explosions                (TNTBlock, TNTEntity, Explosion)
 //   - fire                                                 (FireBlock)
 //   - rails and minecarts                                  (AbstractRailBlock, RailBlock, RailState,
@@ -65,7 +63,6 @@ struct ExplosionImpact {
 };
 
 enum class WorldEventType {
-    PlateOn, PlateOff,            // AbstractPressurePlateBlock.playOnSound / playOffSound
     TntPrimed,                    // TNTBlock.explode sound
     Explosion,                    // Explosion.finalizeExplosion sound/particles
     BlockDestroyed,               // explosion, fire, damage or lost support
@@ -99,8 +96,6 @@ public:
     // inside) a surface and moves away from it does not hit that surface,
     // matching VoxelShape.clip.
     virtual Optional<WorldTraceHit> worldClip(const Vec3d& from, const Vec3d& to) const = 0;
-    // A living enemy of `team` overlaps `box` (pressure plates use Sensitivity.MOBS).
-    virtual bool enemyInBox(const AABB& box, int team) const = 0;
     // First player (or engine-side target such as a building, reported by its
     // entity index) the segment hits, excluding `ignorePlayerId` (arrows).
     virtual Optional<PlayerTraceHit> playerClip(const Vec3d& from, const Vec3d& to, int ignorePlayerId) const = 0;
@@ -114,7 +109,7 @@ public:
 // TF2 damage against blocks (replaces Minecraft mining). Values are TBD in the
 // design doc, so they are configuration.
 struct BlockHealthConfig {
-    float wool = 100, tnt = 25, rail = 40, pressurePlate = 25;
+    float wool = 100, tnt = 25, rail = 40;
     // Design doc open question: enemy damage either breaks TNT quietly (like
     // stickies) or lights it. Teammates never set it off either way.
     bool enemyDamageIgnitesTnt = false;
@@ -235,7 +230,7 @@ public:
     bool setBlock(const BlockPos& pos, BlockState state, int flags = kDefaultFlags);
     bool removeBlock(const BlockPos& pos) { return setBlock(pos, BlockState::air()); }
 
-    // Placement with ownership; runs onPlace (rail connections, TNT beside a live plate).
+    // Placement with ownership; runs onPlace (rail connections).
     PlaceResult tryPlace(const PlacementWorld& placement, const PlacementHit& hit, BlockState state,
                          const BlockOwner& owner, BlockPos* placedAt = nullptr);
     BlockOwner ownerOf(const BlockPos& pos) const;
@@ -260,11 +255,6 @@ public:
     // canSupportRigidBlock: a full block, or a brush whose top is at pos's top.
     bool canSupportRigidBlock(const BlockPos& pos) const;
 
-    // --- redstone (World.java) ---
-    int getSignal(const BlockPos& pos, Direction dir) const;
-    int getDirectSignal(const BlockPos& pos, Direction dir) const;
-    int getDirectSignalTo(const BlockPos& pos) const;
-    bool hasNeighborSignal(const BlockPos& pos) const;
     void updateNeighborsAt(const BlockPos& pos, BlockType source);
 
     // --- fire (FireBlock) ---
@@ -334,7 +324,7 @@ public:
     std::vector<FireChange> takeFireChanges();
 
     // Scheduled ticks (ServerTickList). Duplicate (pos, kind) requests are ignored.
-    enum class TickKind : uint8_t { PressurePlate, Fire };
+    enum class TickKind : uint8_t { Fire };
     void scheduleTick(const BlockPos& pos, TickKind kind, int delay);
 
 private:
@@ -345,10 +335,6 @@ private:
     void onRemove(BlockState state, const BlockPos& pos, BlockState newState);
     void neighborChanged(const BlockPos& pos, BlockType source, const BlockPos& fromPos);
     void runScheduledTicks();
-
-    // pressure plates
-    void checkPressed(const BlockPos& pos, BlockState state, int oldSignal);
-    void tickPlates();
 
     // Projectiles: one tick's segment trace from `from` to `from + delta`, nearest hit first.
     ProjectileTickResult traceProjectile(const Vec3d& from, const Vec3d& delta, int ownerId) const;
@@ -371,7 +357,6 @@ private:
     void fireTick(const BlockPos& pos);
 
     // rails
-    void railNeighborChanged(const BlockPos& pos, BlockState state, BlockType source);
     BlockState railUpdateDir(const BlockPos& pos, BlockState state, bool alwaysPlace);
 
     void emit(WorldEventType type, const BlockPos& pos, BlockState state);
@@ -402,7 +387,6 @@ private:
     std::unordered_map<BlockPos, BlockOwner, BlockPosHash> owners_;
     std::unordered_map<BlockPos, float, BlockPosHash> damage_;
     std::vector<std::pair<BlockPos, float>> damageChanges_;
-    std::unordered_set<BlockPos, BlockPosHash> plates_;
     struct FireCell {
         int age = 0;  // FireBlock.AGE
         BlockOwner owner;

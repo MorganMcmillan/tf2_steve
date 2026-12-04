@@ -3,7 +3,7 @@
 // following How Placement Works.md.
 //
 // BlockItem.place: canPlace (cell replaceable) -> getPlacementState ->
-// BlockItem.canPlace (canSurvive && isUnobstructed) -> placeBlock.
+// BlockItem.canPlace (isUnobstructed) -> placeBlock.
 // The engine-side checks from How Placement Works.md (no-build zones, world
 // geometry for rails, metal) slot in between, cheapest first.
 #pragma once
@@ -24,7 +24,7 @@ public:
     // Box trace against world brushes and static props. Pushes a brush-hit cell
     // out of the surface, and refuses rails that would overlap geometry.
     virtual bool intersectsWorldGeometry(const AABB& box) const = 0;
-    // A brush directly below `cell` gives a solid top face, so a plate or rail can sit in `cell`.
+    // A brush directly below `cell` gives a solid top face, so a rail can sit in `cell`.
     virtual bool worldSupportsFloor(const BlockPos& cell) const = 0;
     // Enough metal for the block.
     virtual bool canAfford(BlockState state) const = 0;
@@ -36,7 +36,6 @@ enum class PlaceResult {
     PlayerInside,
     NoBuildZone,
     IntersectsWorld,    // rails only
-    NoSupport,          // plate with nothing solid below (canSurvive)
     CannotAfford,
 };
 
@@ -78,12 +77,9 @@ BlockPos targetCell(const BlockGrid& grid, const PlacementHit& hit);
 // default state; RailState connection logic (§7) adjusts it later.
 BlockState stateForPlacement(BlockType type, DyeColor teamColor);
 
-// canSurvive: plates need a full block or a floor brush below; rails may float.
-bool canSurvive(const BlockGrid& grid, const PlacementWorld& world, BlockState state, const BlockPos& pos);
-
 // Step 3 only: run every check without inserting. Returns Placed when the
 // block may go in *cellOut. SteveWorld::tryPlace uses this so placement also
-// runs onPlace logic (rail connections, TNT next to a live plate).
+// runs onPlace logic (rail connections).
 PlaceResult validatePlacement(const BlockGrid& grid, const PlacementWorld& world, const PlacementHit& hit,
                               BlockState state, BlockPos* cellOut);
 

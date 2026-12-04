@@ -26,7 +26,6 @@ enum class Texture : uint8_t {
     TntSide, TntTop, TntBottom,
     Rail,        // rail
     RailCorner,  // rail_corner
-    OakPlanks,   // oak_planks (pressure plate)
     Fire0,       // fire_0 (animated)
     Fire1,       // fire_1 (animated)
     Minecart,    // entity/minecart (64x32 model texture)
@@ -35,7 +34,7 @@ enum class Texture : uint8_t {
     // First-person item sprites (textures/item): materials steve/items/<name>.
     ItemSword, ItemBow, ItemBowPulling0, ItemBowPulling1, ItemBowPulling2,
     ItemCrossbow, ItemCrossbowPulling0, ItemCrossbowPulling1, ItemCrossbowPulling2, ItemCrossbowArrow,
-    ItemRod, ItemMinecart, ItemFlintAndSteel,
+    ItemMinecart, ItemFlintAndSteel,
     ItemEnderPearl,                          // ender_pearl
     ItemFireChargeRed, ItemFireChargeBlu,    // fire_charge, team recolours (tools/recolor_team_assets.py)
     // Mobs (mobs.h): entity textures in each team's colours; Quad::color picks red or blue.

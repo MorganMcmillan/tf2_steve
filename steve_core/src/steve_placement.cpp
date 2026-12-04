@@ -106,19 +106,10 @@ BlockState stateForPlacement(BlockType type, DyeColor teamColor) {
     switch (type) {
         case BlockType::Wool: return BlockState::wool(teamColor);
         case BlockType::Tnt: return BlockState::tnt();
-        case BlockType::PressurePlate: return BlockState::pressurePlate(false);
         case BlockType::Rail: return BlockState::rail(RailShape::NorthSouth);
         case BlockType::Air: break;
     }
     return BlockState::air();
-}
-
-bool canSurvive(const BlockGrid& grid, const PlacementWorld& world, BlockState state, const BlockPos& pos) {
-    // Rails may float: TF2 floors rarely line up with the lattice, and a floating
-    // rail beats being unable to place one at all.
-    if (!state.is(BlockType::PressurePlate)) return true;
-    // AbstractPressurePlateBlock.canSurvive: canSupportRigidBlock(below)
-    return grid.getBlockState(pos.below()).isFullBlock() || world.worldSupportsFloor(pos);
 }
 
 PlaceResult tryPlace(BlockGrid& grid, const PlacementWorld& world, const PlacementHit& hit, BlockState state,
@@ -145,9 +136,6 @@ PlaceResult validatePlacement(const BlockGrid& grid, const PlacementWorld& world
     if (cellOut) *cellOut = cell;
 
     if (!grid.getBlockState(cell).canBeReplaced()) return PlaceResult::CellOccupied;
-    // Minecraft checks only the collision shape against entities, which would
-    // let a plate go under a player's feet. Steve checks the whole cell so a
-    // plate can't be slipped under an enemy to trigger TNT.
     if (world.isPlayerInside(cellBox(cell))) return PlaceResult::PlayerInside;
     if (world.isNoBuildZone(cell)) return PlaceResult::NoBuildZone;
     // Only rails are kept out of world geometry, so a track can never lead out
@@ -155,7 +143,6 @@ PlaceResult validatePlacement(const BlockGrid& grid, const PlacementWorld& world
     // hard in playtesting. The whole cell, not just the shape.
     if (state.isRail() && world.intersectsWorldGeometry(sunkTest ? sunkCellBox(cell, hit.face) : cellBox(cell)))
         return PlaceResult::IntersectsWorld;
-    if (!canSurvive(grid, world, state, cell)) return PlaceResult::NoSupport;
     if (!world.canAfford(state)) return PlaceResult::CannotAfford;
     return PlaceResult::Placed;  // valid; nothing inserted yet
 }

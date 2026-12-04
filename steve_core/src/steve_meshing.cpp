@@ -185,13 +185,6 @@ void appendBlockQuads(const BlockGrid* grid, const BlockPos& pos, BlockState sta
         case BlockType::Tnt:
             appendBox(grid, pos, {0, 0, 0}, {1, 1, 1}, Texture::TntSide, Texture::TntTop, Texture::TntBottom, DyeColor::White, false, out);
             return;
-        case BlockType::PressurePlate: {
-            // pressure_plate_up / _down: [1,0,1]-[15,1,15] or [15,0.5,15]; only "down" has a cullface.
-            const double h = state.powered() ? 0.5 / 16.0 : 1.0 / 16.0;
-            appendBox(grid, pos, {1 / 16.0, 0, 1 / 16.0}, {15 / 16.0, h, 15 / 16.0}, Texture::OakPlanks, Texture::OakPlanks,
-                      Texture::OakPlanks, DyeColor::White, true, out);
-            return;
-        }
         case BlockType::Rail:
             appendRail(pos, state.railShape(), out);
             return;

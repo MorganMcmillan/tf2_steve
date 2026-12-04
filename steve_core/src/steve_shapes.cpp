@@ -81,9 +81,6 @@ Shape BlockState::outlineShape() const {
         case BlockType::Air: return Shape::empty();
         case BlockType::Wool:
         case BlockType::Tnt: return Shape::block();
-        case BlockType::PressurePlate:
-            // AbstractPressurePlateBlock.PRESSED_AABB / AABB
-            return {powered() ? AABB::box(1, 0, 1, 15, 0.5, 15) : AABB::box(1, 0, 1, 15, 1, 15)};
         case BlockType::Rail:
             // AbstractRailBlock.HALF_BLOCK_AABB / FLAT_AABB
             return {isAscending(railShape()) ? AABB::box(0, 0, 0, 16, 8, 16) : AABB::box(0, 0, 0, 16, 2, 16)};

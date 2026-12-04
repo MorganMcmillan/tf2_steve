@@ -20,7 +20,7 @@ Optional<BlockHitResult> traverseBlocks(
     const std::function<Optional<BlockHitResult>(const BlockPos&)>& visit);
 
 // RayTraceContext.BlockMode: OUTLINE (crosshair, explosions) or COLLIDER
-// (projectiles, which pass through plates and rails).
+// (projectiles, which pass through rails).
 enum class BlockMode { Outline, Collider };
 
 // IBlockReader.clip, without fluids. Returns a result with miss = true when

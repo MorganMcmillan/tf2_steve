@@ -13,8 +13,8 @@ public:
         updateConnections(state.railShape());
     }
 
-    // RailState.place(powered, alwaysPlace)
-    RailState& place(bool powered, bool alwaysPlace) {
+    // RailState.place(powered = false, alwaysPlace)
+    RailState& place(bool alwaysPlace) {
         const BlockPos n = pos_.relative(Direction::North), s = pos_.relative(Direction::South);
         const BlockPos w = pos_.relative(Direction::West), e = pos_.relative(Direction::East);
         const bool fN = hasNeighborRail(n), fS = hasNeighborRail(s), fW = hasNeighborRail(w), fE = hasNeighborRail(e);
@@ -31,17 +31,10 @@ public:
             if (fN || fS) shape = RailShape::NorthSouth;
             if (fW || fE) shape = RailShape::EastWest;
             if (kCanCurve) {
-                if (powered) {
-                    if (fS && fE) shape = RailShape::SouthEast;
-                    if (fW && fS) shape = RailShape::SouthWest;
-                    if (fE && fN) shape = RailShape::NorthEast;
-                    if (fN && fW) shape = RailShape::NorthWest;
-                } else {
-                    if (fN && fW) shape = RailShape::NorthWest;
-                    if (fE && fN) shape = RailShape::NorthEast;
-                    if (fW && fS) shape = RailShape::SouthWest;
-                    if (fS && fE) shape = RailShape::SouthEast;
-                }
+                if (fN && fW) shape = RailShape::NorthWest;
+                if (fE && fN) shape = RailShape::NorthEast;
+                if (fW && fS) shape = RailShape::SouthWest;
+                if (fS && fE) shape = RailShape::SouthEast;
             }
         }
         shape = applySlopes(shape, n, s, w, e);
@@ -186,17 +179,7 @@ private:
 BlockState SteveWorld::railUpdateDir(const BlockPos& pos, BlockState state, bool alwaysPlace) {
     // AbstractRailBlock.updateDir
     RailState rail(*this, pos, state);
-    return rail.place(hasNeighborSignal(pos), alwaysPlace).state();
-}
-
-void SteveWorld::railNeighborChanged(const BlockPos& pos, BlockState state, BlockType source) {
-    // AbstractRailBlock.neighborChanged pops a rail without support; Steve's
-    // rails may float (see canSurvive), so only RailBlock.updateState is kept.
-    // RailBlock.updateState: a signal source next to a 3-way junction re-picks the curve.
-    const bool sourceIsSignal = source == BlockType::PressurePlate;
-    if (sourceIsSignal && RailState(*this, pos, state).countPotentialConnections() == 3) {
-        railUpdateDir(pos, state, false);
-    }
+    return rail.place(alwaysPlace).state();
 }
 
 }  // namespace steve

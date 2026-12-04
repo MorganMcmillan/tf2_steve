@@ -1,4 +1,4 @@
-// SteveWorld: block updates, redstone, scheduled ticks, pressure plates,
+// SteveWorld: block updates, scheduled ticks,
 // block health and entity collision. TNT/explosions, fire, rails, minecarts
 // and arrows live in their own files.
 #include "steve/world.h"
@@ -7,14 +7,6 @@
 #include <cmath>
 
 namespace steve {
-
-namespace {
-// AbstractPressurePlateBlock.TOUCH_AABB
-const AABB kPlateTouchBox{0.125, 0.0, 0.125, 0.875, 0.25, 0.875};
-constexpr int kPlateTickDelay = 20;  // AbstractPressurePlateBlock.getTickDelay
-
-AABB cellBox(const BlockPos& p) { return AABB{0, 0, 0, 1, 1, 1}.move(p); }
-}  // namespace
 
 SteveWorld::SteveWorld(WorldHooks& hooks, int64_t seed) : hooks_(hooks), random_(seed) {}
 
@@ -35,8 +27,6 @@ bool SteveWorld::setBlock(const BlockPos& pos, BlockState state, int flags) {
         owners_.erase(pos);
         if (damage_.erase(pos)) damageChanges_.emplace_back(pos, 0.0f);
     }
-    if (state.is(BlockType::PressurePlate)) plates_.insert(pos);
-    else if (old.is(BlockType::PressurePlate)) plates_.erase(pos);
 
     // Chunk.setBlockState: old.onRemove then new.onPlace, then World.setBlock
     // notifies neighbours when flag 1 is set.
@@ -77,7 +67,6 @@ float SteveWorld::maxHealthOf(const BlockPos& pos) const {
         case BlockType::Wool: return healthConfig_.wool;
         case BlockType::Tnt: return healthConfig_.tnt;
         case BlockType::Rail: return healthConfig_.rail;
-        case BlockType::PressurePlate: return healthConfig_.pressurePlate;
         case BlockType::Air: return 0;
     }
     return 0;
@@ -146,14 +135,6 @@ bool SteveWorld::canSupportRigidBlock(const BlockPos& pos) const {
 
 void SteveWorld::onPlace(BlockState state, const BlockPos& pos, BlockState oldState) {
     switch (state.type()) {
-        case BlockType::Tnt:
-            // TNTBlock.onPlace
-            if (oldState.type() != state.type() && hasNeighborSignal(pos)) {
-                const BlockOwner owner = ownerOf(pos);
-                tntCatchFire(pos, owner);
-                removeBlock(pos);
-            }
-            break;
         case BlockType::Rail:
             // AbstractRailBlock.onPlace (RailBlock is not "straight", so no neighborChanged call)
             if (oldState.type() != state.type()) railUpdateDir(pos, state, true);
@@ -163,15 +144,8 @@ void SteveWorld::onPlace(BlockState state, const BlockPos& pos, BlockState oldSt
     }
 }
 
-void SteveWorld::onRemove(BlockState state, const BlockPos& pos, BlockState newState) {
+void SteveWorld::onRemove(BlockState state, const BlockPos& pos, BlockState /*newState*/) {
     switch (state.type()) {
-        case BlockType::PressurePlate:
-            // AbstractPressurePlateBlock.onRemove
-            if (state.type() != newState.type() && state.signal() > 0) {
-                updateNeighborsAt(pos, BlockType::PressurePlate);
-                updateNeighborsAt(pos.below(), BlockType::PressurePlate);
-            }
-            break;
         case BlockType::Rail:
             // AbstractRailBlock.onRemove
             if (isAscending(state.railShape())) updateNeighborsAt(pos.above(), BlockType::Rail);
@@ -191,70 +165,9 @@ void SteveWorld::updateNeighborsAt(const BlockPos& pos, BlockType source) {
     neighborChanged(pos.relative(Direction::South), source, pos);
 }
 
-void SteveWorld::neighborChanged(const BlockPos& pos, BlockType source, const BlockPos& fromPos) {
-    const BlockState state = getBlockState(pos);
-    switch (state.type()) {
-        case BlockType::Tnt:
-            // TNTBlock.neighborChanged
-            if (hasNeighborSignal(pos)) {
-                const BlockOwner owner = ownerOf(pos);
-                tntCatchFire(pos, owner);
-                removeBlock(pos);
-            }
-            break;
-        case BlockType::PressurePlate:
-            // AbstractPressurePlateBlock.updateShape: plate pops off without support below.
-            if (fromPos == pos.below() && !(canSupportRigidBlock(pos.below()))) {
-                removeBlock(pos);
-                emit(WorldEventType::BlockDestroyed, pos, state);
-            }
-            break;
-        case BlockType::Rail:
-            railNeighborChanged(pos, state, source);
-            break;
-        default:
-            break;
-    }
+void SteveWorld::neighborChanged(const BlockPos& pos, BlockType /*source*/, const BlockPos& /*fromPos*/) {
     // Fire without anything to burn or stand on goes out (FireBlock.updateShape).
     if (hasFire(pos) && !fireCanSurvive(pos)) removeFire(pos);
-}
-
-// -------------------------------------------------------------- redstone ---
-
-int SteveWorld::getDirectSignal(const BlockPos& pos, Direction dir) const {
-    // AbstractPressurePlateBlock.getDirectSignal: strong power only straight down.
-    const BlockState s = getBlockState(pos);
-    return s.isSignalSource() && dir == Direction::Up ? s.signal() : 0;
-}
-
-int SteveWorld::getDirectSignalTo(const BlockPos& pos) const {
-    int i = 0;
-    i = std::max(i, getDirectSignal(pos.below(), Direction::Down));
-    if (i >= 15) return i;
-    i = std::max(i, getDirectSignal(pos.above(), Direction::Up));
-    if (i >= 15) return i;
-    i = std::max(i, getDirectSignal(pos.relative(Direction::North), Direction::North));
-    if (i >= 15) return i;
-    i = std::max(i, getDirectSignal(pos.relative(Direction::South), Direction::South));
-    if (i >= 15) return i;
-    i = std::max(i, getDirectSignal(pos.relative(Direction::West), Direction::West));
-    if (i >= 15) return i;
-    return std::max(i, getDirectSignal(pos.relative(Direction::East), Direction::East));
-}
-
-int SteveWorld::getSignal(const BlockPos& pos, Direction /*dir: plates signal all sides equally*/) const {
-    const BlockState s = getBlockState(pos);
-    // shouldCheckWeakPower == isRedstoneConductor: a conductor passes on the
-    // strong power going into it; otherwise ask the block itself.
-    return s.isRedstoneConductor() ? getDirectSignalTo(pos) : s.signal();
-}
-
-bool SteveWorld::hasNeighborSignal(const BlockPos& pos) const {
-    return getSignal(pos.below(), Direction::Down) > 0 || getSignal(pos.above(), Direction::Up) > 0 ||
-           getSignal(pos.relative(Direction::North), Direction::North) > 0 ||
-           getSignal(pos.relative(Direction::South), Direction::South) > 0 ||
-           getSignal(pos.relative(Direction::West), Direction::West) > 0 ||
-           getSignal(pos.relative(Direction::East), Direction::East) > 0;
 }
 
 // ---------------------------------------------------------------- ticks ---
@@ -269,56 +182,19 @@ void SteveWorld::runScheduledTicks() {
         const ScheduledTick t = ticks_.top();
         ticks_.pop();
         scheduled_.erase(TickKey{t.pos, t.kind});
-        if (t.kind == TickKind::PressurePlate) {
-            // AbstractPressurePlateBlock.tick: re-check while powered.
-            const BlockState s = getBlockState(t.pos);
-            if (s.is(BlockType::PressurePlate) && s.signal() > 0) checkPressed(t.pos, s, s.signal());
-        } else if (hasFire(t.pos)) {
-            fireTick(t.pos);
-        }
+        if (hasFire(t.pos)) fireTick(t.pos);
     }
 }
 
 void SteveWorld::tick() {
     ++gameTime_;
     runScheduledTicks();
-    tickPlates();
     tickTnt();
     for (auto& cart : carts_) {
         if (!cart->removed) cart->tick(*this);
     }
     carts_.erase(std::remove_if(carts_.begin(), carts_.end(), [](const std::unique_ptr<Minecart>& c) { return c->removed; }),
                  carts_.end());
-}
-
-// ------------------------------------------------------- pressure plates ---
-
-void SteveWorld::tickPlates() {
-    // Entity.checkInsideBlocks -> AbstractPressurePlateBlock.entityInside for
-    // every unpowered plate whose cell an enemy overlaps.
-    std::vector<BlockPos> plates(plates_.begin(), plates_.end());
-    for (const BlockPos& pos : plates) {
-        const BlockState s = getBlockState(pos);
-        if (!s.is(BlockType::PressurePlate) || s.signal() != 0) continue;
-        if (hooks_.enemyInBox(cellBox(pos), ownerOf(pos).team)) checkPressed(pos, s, 0);
-    }
-}
-
-void SteveWorld::checkPressed(const BlockPos& pos, BlockState state, int oldSignal) {
-    // PressurePlateBlock.getSignalStrength, Sensitivity.MOBS: living enemies only.
-    const int newSignal = hooks_.enemyInBox(kPlateTouchBox.move(pos), ownerOf(pos).team) ? 15 : 0;
-    const bool wasOn = oldSignal > 0;
-    const bool isOn = newSignal > 0;
-    if (oldSignal != newSignal) {
-        const BlockState next = BlockState::pressurePlate(isOn);
-        setBlock(pos, next, 2);
-        updateNeighborsAt(pos, BlockType::PressurePlate);
-        updateNeighborsAt(pos.below(), BlockType::PressurePlate);
-        state = next;
-    }
-    if (!isOn && wasOn) emit(WorldEventType::PlateOff, pos, state);
-    else if (isOn && !wasOn) emit(WorldEventType::PlateOn, pos, state);
-    if (isOn) scheduleTick(pos, TickKind::PressurePlate, kPlateTickDelay);
 }
 
 // ------------------------------------------------------------- movement ---

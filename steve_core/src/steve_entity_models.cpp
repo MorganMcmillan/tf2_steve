@@ -601,7 +601,6 @@ const char* spriteMaskName(Texture t) {
         case Texture::ItemCrossbowPulling1: return "crossbow_pulling_1";
         case Texture::ItemCrossbowPulling2: return "crossbow_pulling_2";
         case Texture::ItemCrossbowArrow: return "crossbow_arrow";
-        case Texture::ItemRod: return "fishing_rod";
         case Texture::ItemFlintAndSteel: return "flint_and_steel";
         case Texture::ItemEnderPearl: return "ender_pearl";
         case Texture::ItemFireChargeRed: return "fire_charge_red";
@@ -683,7 +682,7 @@ void appendSprite(Texture texture, std::vector<Quad>& out) {
 V3 scaleV(V3 v, float sx, float sy, float sz) { return {v.x * sx, v.y * sy, v.z * sz}; }
 V3 moveV(V3 v, float x, float y, float z) { return {v.x + x, v.y + y, v.z + z}; }
 
-enum class Display { Sprite, Rod, Block };
+enum class Display { Sprite, Block };
 
 // The item's own geometry in 0..1 model space and how its model displays (bows and crossbows switch to their
 // pulling sprites while drawn: drawTicks >= 0).
@@ -699,7 +698,6 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
         case HeldItem::RailDown: appendSprite(Texture::Rail, quads); break;
         case HeldItem::Minecart: appendSprite(Texture::ItemMinecart, quads); break;
         case HeldItem::Sword: appendSprite(Texture::ItemSword, quads); break;
-        case HeldItem::Rod: appendSprite(Texture::ItemRod, quads); display = Display::Rod; break;
         case HeldItem::EnderPearl: appendSprite(Texture::ItemEnderPearl, quads); break;
         case HeldItem::FireCharge: appendSprite(fireChargeTexture(teamColor), quads); break;
         case HeldItem::SpawnEggZombie: appendSprite(Texture::ItemZombieSpawnEgg, quads); break;
@@ -791,12 +789,6 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
                     m = scaleV(m, 0.4f, 0.4f, 0.4f);
                     m = rotateAxis(m, Axis::Y, 45.0f);
                     break;
-                case Display::Rod:
-                    m = scaleV(m, 0.68f, 0.68f, 0.68f);
-                    m = rotateAxis(m, Axis::Z, -55.0f);
-                    m = rotateAxis(m, Axis::Y, 90.0f);
-                    m = moveV(m, 0, 4 * kS, 0.5f * kS);
-                    break;
                 case Display::Sprite:
                     m = scaleV(m, 0.68f, 0.68f, 0.68f);
                     m = rotateAxis(m, Axis::Z, 25.0f);
@@ -849,10 +841,9 @@ void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Q
     Display display;
     itemGeometry(item, teamColor, -1.0f, quads, display);
 
-    // thirdperson_righthand: item/generated, item/handheld, bow, crossbow, handheld_rod and block/block.
+    // thirdperson_righthand: item/generated, item/handheld, bow, crossbow and block/block.
     struct Disp { float rx, ry, rz, tx, ty, tz, scale; } d{0, 0, 0, 0, 3, 1, 0.55f};
     if (display == Display::Block) d = {75, 45, 0, 0, 2.5f, 0, 0.375f};
-    else if (display == Display::Rod) d = {0, 90, 55, 0, 4, 2.5f, 0.85f};
     else if (item == HeldItem::Sword) d = {0, -90, 55, 0, 4, 0.5f, 0.85f};
     else if (item == HeldItem::Bow) d = {-80, 260, -40, -1, -2, 2.5f, 0.9f};
     else if (item == HeldItem::Crossbow) d = {-90, 0, -60, 2, 0.1f, -3, 0.9f};

@@ -70,7 +70,7 @@ void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::ve
 // --- Held item in first person (FirstPersonRenderer.renderItemInFirstPerson + the item's display transform) ---
 // RailUp / RailDown are rails that extend a run one block up or down (placement.h RailSlope).
 // Later items are added at the end: the HUD sizes its icon table from the last one (hud_steve.cpp).
-enum class HeldItem { Wool, Rail, Tnt, FlintAndSteel, Minecart, Sword, Bow, Crossbow, Rod, RailUp, RailDown, EnderPearl, FireCharge,
+enum class HeldItem { Wool, Rail, Tnt, FlintAndSteel, Minecart, Sword, Bow, Crossbow, RailUp, RailDown, EnderPearl, FireCharge,
                       SpawnEggZombie, SpawnEggRavager, SpawnEggSkeleton, SpawnEggWitherSkeleton, SpawnEggCreeper,
                       SpawnEggVindicator, SpawnEggGhast, WitherSummon, Lead };
 constexpr int kHeldItemCount = static_cast<int>(HeldItem::Lead) + 1;

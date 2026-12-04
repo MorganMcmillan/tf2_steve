@@ -149,14 +149,14 @@ static void testRaycast() {
     hit = clip(g, {0.5, 1.5, 0.5}, {10.5, 1.5, 0.5});
     CHECK(hit.miss);
 
-    // Plates are thin: a ray at y=0.5 passes over a plate.
-    g.setBlockState({3, 0, 0}, BlockState::pressurePlate(false));
+    // Rails are thin: a ray at y=0.5 passes over a rail.
+    g.setBlockState({3, 0, 0}, BlockState::rail(RailShape::NorthSouth));
     hit = clip(g, {0.5, 0.5, 0.5}, {10.5, 0.5, 0.5});
     CHECK(hit.blockPos == (BlockPos{5, 0, 0}));
-    // Looking down onto it hits its top face at y = 1/16.
+    // Looking down onto it hits its top face at y = 2/16.
     hit = clip(g, {3.5, 2.0, 0.5}, {3.5, -1.0, 0.5});
     CHECK(hit.blockPos == (BlockPos{3, 0, 0}) && hit.direction == Direction::Up);
-    CHECK(std::fabs(hit.location.y - 1.0 / 16.0) < 1e-9);
+    CHECK(std::fabs(hit.location.y - 2.0 / 16.0) < 1e-9);
 
     // Negative direction and negative coordinates.
     g.setBlockState({-4, -2, -7}, BlockState::tnt());
@@ -179,7 +179,6 @@ public:
 static void testMining() {
     CHECK(miningTicks(BlockState::wool(DyeColor::Red)) == 5);       // shears: 5 / 0.8 / 30 = 0.208/tick
     CHECK(miningTicks(BlockState::rail(RailShape::NorthSouth)) == 4); // iron pickaxe: 6 / 0.7 / 30 = 0.286/tick
-    CHECK(miningTicks(BlockState::pressurePlate(false)) == 15);     // wrong tool: 1 / 0.5 / 30 = 0.067/tick
     CHECK(miningTicks(BlockState::tnt()) == 1);                      // instabreak
     CHECK(miningProgressPerTick(BlockState::tnt()) >= 1.0f);
 }
@@ -232,10 +231,10 @@ static void testPlacement() {
     PlacementHit intoBlock{PlacementHit::Layer::World, {2.5, 0.0, 4.5}, Direction::Up, {}};
     CHECK(tryPlace(g, w, intoBlock, BlockState::tnt()) == PlaceResult::CellOccupied);
 
-    // A player standing in the cell blocks placement, including thin plates.
+    // A player standing in the cell blocks placement, including thin rails.
     PlacementHit underPlayer{PlacementHit::Layer::World, {100.5, 100.0, 100.5}, Direction::Up, {}};
     w.floorY = 100;
-    CHECK(tryPlace(g, w, underPlayer, BlockState::pressurePlate(false)) == PlaceResult::PlayerInside);
+    CHECK(tryPlace(g, w, underPlayer, BlockState::rail(RailShape::NorthSouth)) == PlaceResult::PlayerInside);
     w.floorY = 0;
 
     PlacementHit noBuild{PlacementHit::Layer::World, {60.5, 0.0, 0.5}, Direction::Up, {}};
@@ -247,10 +246,6 @@ static void testPlacement() {
     CHECK(tryPlace(g, w, below, BlockState::rail(RailShape::NorthSouth)) == PlaceResult::IntersectsWorld);
     CHECK(tryPlace(g, w, below, BlockState::tnt()) == PlaceResult::Placed);
 
-    // A plate beside the TNT has nothing below it; a rail may float there.
-    PlacementHit floating{PlacementHit::Layer::Grid, {3.0, 1.5, 4.5}, Direction::East, {2, 1, 4}};
-    CHECK(tryPlace(g, w, floating, BlockState::pressurePlate(false)) == PlaceResult::NoSupport);
-    CHECK(canSurvive(g, w, BlockState::rail(RailShape::NorthSouth), {3, 1, 4}));
     PlacementHit onWool{PlacementHit::Layer::Grid, {2.5, 2.0, 4.5}, Direction::Up, {2, 1, 4}};
     CHECK(tryPlace(g, w, onWool, BlockState::rail(RailShape::NorthSouth)) == PlaceResult::Placed);
 
@@ -355,11 +350,6 @@ public:
         }
         return none;
     }
-    bool enemyInBox(const AABB& box, int team) const override {
-        for (const Enemy& p : players)
-            if (p.team != team && p.box.intersects(box)) return true;
-        return false;
-    }
     Optional<PlayerTraceHit> playerClip(const Vec3d& a, const Vec3d& b, int) const override {
         for (size_t i = 0; i < players.size(); ++i) {
             double t;
@@ -425,59 +415,6 @@ static void testFlintAndSteelLightsTnt() {
     CHECK(w.getBlockState({1, 0, 0}).isAir());
     CHECK(w.primedTnt().size() == 1);
     CHECK(w.primedTnt()[0].owner.playerId == kRed.playerId);
-}
-
-static void testPlateTriggersTnt() {
-    FakeHooks h;
-    SteveWorld w(h, 1);
-    place(w, h, {0, 0, 0}, BlockState::pressurePlate(false));
-    place(w, h, {1, 0, 0}, BlockState::tnt());
-    CHECK(w.getBlockState({0, 0, 0}) == BlockState::pressurePlate(false));
-    CHECK(w.getBlockState({1, 0, 0}) == BlockState::tnt());
-
-    // A teammate standing on the plate does nothing.
-    h.players.push_back({kStandingAt0, kRed.team});
-    runTicks(w, 5);
-    CHECK(w.getBlockState({1, 0, 0}) == BlockState::tnt());
-    CHECK(w.primedTnt().empty());
-
-    // An enemy powers the plate; the weak signal reaches the TNT beside it.
-    h.players[0].team = 3;
-    w.tick();
-    CHECK(w.getBlockState({0, 0, 0}) == BlockState::pressurePlate(true));
-    CHECK(w.getBlockState({1, 0, 0}).isAir());
-    CHECK(w.primedTnt().size() == 1);
-    CHECK(w.primedTnt()[0].owner.playerId == kRed.playerId);  // credit goes to the TNT's owner
-
-    // The enemy leaves; 20 ticks later the plate releases.
-    h.players.clear();
-    runTicks(w, 21);
-    CHECK(w.getBlockState({0, 0, 0}) == BlockState::pressurePlate(false));
-}
-
-static void testSignalThroughWool() {
-    FakeHooks h;
-    SteveWorld w(h, 2);
-    // Plate on wool strongly powers the wool, which powers TNT next to it.
-    place(w, h, {5, 0, 0}, BlockState::wool(DyeColor::Red));
-    place(w, h, {5, 1, 0}, BlockState::pressurePlate(false));
-    place(w, h, {6, 0, 0}, BlockState::tnt());
-    CHECK(w.getBlockState({6, 0, 0}) == BlockState::tnt());
-    h.players.push_back({AABB{5.2, 1.0, 0.2, 5.8, 2.8, 0.8}, 3});
-    w.tick();
-    CHECK(w.getBlockState({5, 1, 0}).powered());
-    CHECK(w.getBlockState({6, 0, 0}).isAir());
-    CHECK(w.primedTnt().size() == 1);
-
-    // TNT placed next to a block that is already powered goes off at once.
-    place(w, h, {4, 0, 0}, BlockState::tnt());
-    CHECK(w.getBlockState({4, 0, 0}).isAir());
-    CHECK(w.primedTnt().size() == 2);
-
-    // Plates pop off when the block under them goes.
-    h.players.clear();
-    w.removeBlock({5, 0, 0});
-    CHECK(w.getBlockState({5, 1, 0}).isAir());
 }
 
 static void testTntAndExplosion() {
@@ -653,7 +590,7 @@ static void testFire() {
     {
         FakeHooks h4;
         SteveWorld w4(h4, 9);
-        w4.grid().setBlockState({10, 5, 10}, BlockState::pressurePlate(false));  // not flammable, no floor
+        w4.grid().setBlockState({10, 5, 10}, BlockState::rail(RailShape::NorthSouth));  // not flammable, no floor
         CHECK(!w4.ignite({11, 5, 10}));  // plain fire has nothing to stand on here
         const BlockOwner igniter{3, 2};
         CHECK(w4.igniteTeam({11, 5, 10}, Direction::West, igniter));
@@ -890,21 +827,19 @@ static void testWeapons() {
     m.isPassenger = false;
     m.attackStrength = 0.5f;
     CHECK(!isMeleeJumpCrit(m));
-    const Vec3d pull = fishingPull({10, 0, 0}, {0, 0, 0});
-    CHECK(near(pull.x, -1.0));
 }
 
 static void testArrows() {
     FakeHooks h;
     SteveWorld w(h, 12);
     place(w, h, {5, 0, 0}, BlockState::wool(DyeColor::Red));
-    place(w, h, {2, 0, 0}, BlockState::pressurePlate(false));
+    place(w, h, {2, 0, 0}, BlockState::rail(RailShape::NorthSouth));
     ArrowState a;
-    a.pos = {0.5, 0.03, 0.5};  // inside the plate's outline height: arrows use collision shapes
+    a.pos = {0.5, 0.03, 0.5};  // inside the rail's outline height: arrows use collision shapes
     a.delta = {3.0, 0.1, 0};
     ArrowTickResult res;
     for (int i = 0; i < 3 && res.kind == ArrowTickResult::Kind::Flying; ++i) res = w.tickArrow(a);
-    CHECK(res.kind == ArrowTickResult::Kind::HitBlock);  // flew through the plate
+    CHECK(res.kind == ArrowTickResult::Kind::HitBlock);  // flew through the rail
     CHECK(res.block == (BlockPos{5, 0, 0}));
     CHECK(a.inGround);
 
@@ -1041,13 +976,12 @@ static void testMeshing() {
     // A cube shows only its outer faces: 6 sides * 9 = 54 quads.
     CHECK(buildSectionMesh(g, {0, 0, 0}).size() == 54);
 
-    // Plates and rails don't collide.
+    // Rails don't collide.
     BlockGrid g2;
-    g2.setBlockState({0, 0, 0}, BlockState::pressurePlate(false));
     g2.setBlockState({1, 0, 0}, BlockState::rail(RailShape::NorthSouth));
     CHECK(buildSectionCollision(g2, {0, 0, 0}).empty());
     const auto quads = buildSectionMesh(g2, {0, 0, 0});
-    CHECK(quads.size() == 7);  // plate: 6 faces; rail: 1 double-sided quad
+    CHECK(quads.size() == 1);  // rail: 1 double-sided quad
     const Quad& rail = *std::find_if(quads.begin(), quads.end(), [](const Quad& q) { return q.texture == Texture::Rail; });
     CHECK(rail.cutout && rail.doubleSided && near(rail.v[0].y, 1.0 / 16.0));
 
@@ -1209,10 +1143,6 @@ static void testSpriteExtrusion() {
     std::vector<Quad> after;
     appendHeldItemQuads(HeldItem::Sword, DyeColor::Red, pose, after);
     CHECK(after.size() == before.size() + 10);
-    std::vector<Quad> rod;
-    setSpriteMask("fishing_rod", 4, 4, mask);
-    appendHeldItemQuads(HeldItem::Rod, DyeColor::Red, pose, rod);
-    CHECK(rod.size() == 12);
 }
 
 static void testWoolDamageAccumulates() {
@@ -1608,9 +1538,7 @@ int main() {
     testRailExtension();
     testMining();
     testJavaRandom();
-    testPlateTriggersTnt();
     testFlintAndSteelLightsTnt();
-    testSignalThroughWool();
     testTntAndExplosion();
     testTntCannon();
     testTntCannonOnSunkFloor();

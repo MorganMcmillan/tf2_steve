@@ -26,7 +26,7 @@ HotbarLayout layoutHotbar(int screenWidth, int screenHeight, int selectedSlot);
 // Steve's item counts: metal divided by the item's cost (design doc).
 inline int itemCountForMetal(int metal, int cost) { return cost > 0 && metal > 0 ? metal / cost : 0; }
 
-// ItemRenderer.renderGuiItemDecorations' cooldown (ender pearls, and Steve's rod, fire charges and
+// ItemRenderer.renderGuiItemDecorations' cooldown (ender pearls, and Steve's fire charges and
 // spawn eggs): a translucent white box over the bottom of the 16x16 slot, as tall as the fraction of
 // the cooldown that's left (1 just used .. 0 ready). Height 0 means nothing to draw.
 struct CooldownRect {

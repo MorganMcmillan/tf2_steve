@@ -1,5 +1,5 @@
 // Weapon maths from BowItem, CrossbowItem, AbstractArrowEntity, PlayerEntity
-// and FishingBobberEntity (1.14.4). Units are Minecraft's: blocks, ticks
+// (1.14.4). Units are Minecraft's: blocks, ticks
 // (1/20 s), half-hearts. The engine scales damage to TF2 numbers.
 #pragma once
 
@@ -106,16 +106,11 @@ inline float meleeStrengthMultiplier(float s) { return 0.2f + s * s * 0.8f; }
 
 // --- Mining (Block.getDestroyProgress, PlayerEntity.getDigSpeed) ---
 // Steve breaks blocks as if holding shears or an iron pickaxe, whichever the block wants:
-// wool with shears (speed 5), rails with an iron pickaxe (speed 6). A wooden pressure plate
-// is not pickaxe-effective, so it breaks at the bare-hand speed of 1. TNT is an instabreak.
+// wool with shears (speed 5), rails with an iron pickaxe (speed 6).
+// TNT is an instabreak.
 // Returns the fraction of the block broken per game tick; 1 or more means instantly.
 float miningProgressPerTick(BlockState state);
 // Ticks of continuous mining to break the block (ceil(1 / progress)).
 int miningTicks(BlockState state);
-
-// --- Fishing rod (on hold in the design doc) ---
-// FishingBobberEntity.bringInHookedEntity: velocity added to the hooked
-// player, 10% of the vector to the rod's owner.
-inline Vec3d fishingPull(const Vec3d& hookedPos, const Vec3d& ownerPos) { return (ownerPos - hookedPos) * 0.1; }
 
 }  // namespace steve
