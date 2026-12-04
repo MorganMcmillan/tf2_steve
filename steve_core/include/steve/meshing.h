@@ -54,6 +54,7 @@ enum class Texture : uint8_t {
     WitherArmor,                             // entity/wither/wither_armor: the shield, drawn additively
     ItemGhastSpawnEgg,
     ItemWitherSummon,                        // the soul sand and skulls that summon it (an isometric render)
+    ItemLead,                                // lead
 };
 
 struct MeshVertex {

@@ -274,11 +274,12 @@ void appendHeldItem(Texture texture, const ItemDisplay& d, const Part& arm, floa
         V3 world[4];
         for (int i = 0; i < 4; ++i) {
             V3 m{q.v[i].x - 0.5f, q.v[i].y - 0.5f, q.v[i].z - 0.5f};  // ItemRenderer centres the model
-            // The display transform: scale, rotate X, Y, Z, translate.
+            // ItemCameraTransforms.apply: scale, then Quaternion(rotX, rotY, rotZ), which turns a point about
+            // Z first, then Y, then X; then translate.
             m = {m.x * d.scale, m.y * d.scale, m.z * d.scale};
-            m = rotateRad(m, Axis::X, d.rx * kDegToRad);
-            m = rotateRad(m, Axis::Y, d.ry * kDegToRad);
             m = rotateRad(m, Axis::Z, d.rz * kDegToRad);
+            m = rotateRad(m, Axis::Y, d.ry * kDegToRad);
+            m = rotateRad(m, Axis::X, d.rx * kDegToRad);
             m = {m.x + d.tx * kPx, m.y + d.ty * kPx, m.z + d.tz * kPx};
             // HeldItemLayer: into the hand.
             m = {m.x + kPx, m.y + 0.125f, m.z - 0.625f};
@@ -336,7 +337,7 @@ void appendSkeleton(const MobPose& pose, bool withBow, const Placement& pl, std:
         // bow.json's pulling overrides: pull = ticks drawn / 20; >= 0.65 and >= 0.9 switch sprites.
         Texture t = Texture::ItemBow;
         if (pose.drawTicks >= 0.0f) {
-            const float pull = pose.drawTicks * kBowDrawSpeedMultiplier / 20.0f;  // drawn as fast as Steve's
+            const float pull = pose.drawTicks * kMobBowDrawSpeedMultiplier / 20.0f;
             t = pull >= 0.9f ? Texture::ItemBowPulling2 : pull >= 0.65f ? Texture::ItemBowPulling1 : Texture::ItemBowPulling0;
         }
         appendHeldItem(t, kBowThirdPerson, b.rightArm, 1.0f, pl, out);
@@ -559,9 +560,9 @@ double meleeReachSqr(float mobWidth, float targetWidth) {
 }
 
 float mobBowPowerForTime(int ticksDrawn) {
-    return bowPowerForTime(ticksDrawn);
+    return bowPowerForTime(ticksDrawn, kMobBowDrawSpeedMultiplier);
 }
-static_assert(BowBrain::kDrawTicks * kBowDrawSpeedMultiplier >= 20.0f, "a skeleton's draw must reach full power");
+static_assert(BowBrain::kDrawTicks * kMobBowDrawSpeedMultiplier >= 20.0f, "a skeleton's draw must reach full power");
 
 BowBrain::Result BowBrain::tick(double distSqr, bool canSee, float rollA, float rollB) {
     Result r;

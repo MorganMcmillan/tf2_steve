@@ -14,10 +14,12 @@
 namespace steve {
 
 // --- Bow ---
-// Steve balance: the bow draws this many times faster than vanilla (full draw in ~7 ticks, not 20).
-constexpr float kBowDrawSpeedMultiplier = 3.0f;
+// Steve balance: the bow draws this many times faster than vanilla (full draw in ~14 ticks, not 20).
+constexpr float kBowDrawSpeedMultiplier = 1.5f;
+// Skeletons keep the old 3x draw (full draw in 7 ticks).
+constexpr float kMobBowDrawSpeedMultiplier = 3.0f;
 // BowItem.getPowerForTime: 0..1 from ticks the bow was drawn.
-float bowPowerForTime(int ticksDrawn);
+float bowPowerForTime(int ticksDrawn, float speed = kBowDrawSpeedMultiplier);
 // BowItem.releaseUsing: shots below 0.1 power are not fired.
 inline bool bowCanFire(float power) { return power >= 0.1f; }
 // Velocity is power * 3 blocks/tick; a full draw (power == 1) is a crit arrow.

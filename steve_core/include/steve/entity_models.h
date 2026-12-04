@@ -39,7 +39,9 @@ void bakeElements(const std::vector<ModelElement>& elements, const BlockPos& pos
 // FireBlock.getStateForPlacement + blockstates/fire.json: the floor model when
 // it stands on something solid (or nothing beside it burns), otherwise the
 // side/up models facing the flammable neighbours.
-void appendFireQuads(const BlockGrid& grid, const BlockPos& pos, bool solidFloorBelow, std::vector<Quad>& out);
+// `attach`: Direction (as int) of the surface a flint-and-steel fire clings to, or -1.
+void appendFireQuads(const BlockGrid& grid, const BlockPos& pos, bool solidFloorBelow, std::vector<Quad>& out,
+                     int attach = -1);
 
 // --- Primed TNT (TNTRenderer) ---
 struct PrimedTntLook {
@@ -70,8 +72,8 @@ void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::ve
 // Later items are added at the end: the HUD sizes its icon table from the last one (hud_steve.cpp).
 enum class HeldItem { Wool, Rail, Tnt, FlintAndSteel, Minecart, Sword, Bow, Crossbow, Rod, RailUp, RailDown, EnderPearl, FireCharge,
                       SpawnEggZombie, SpawnEggRavager, SpawnEggSkeleton, SpawnEggWitherSkeleton, SpawnEggCreeper,
-                      SpawnEggVindicator, SpawnEggGhast, WitherSummon };
-constexpr int kHeldItemCount = static_cast<int>(HeldItem::WitherSummon) + 1;
+                      SpawnEggVindicator, SpawnEggGhast, WitherSummon, Lead };
+constexpr int kHeldItemCount = static_cast<int>(HeldItem::Lead) + 1;
 struct HeldPose {
     float swingProgress = 0;  // 0..1 through a swing
     float equipProgress = 0;  // 0 raised .. 1 lowered
@@ -81,6 +83,10 @@ struct HeldPose {
 // one byte per pixel (non-zero = opaque). With a mask the sprite is extruded into a thin slab with
 // a side quad on every opaque edge, like ItemModelGenerator; without one only its two faces are drawn.
 void setSpriteMask(const std::string& name, int width, int height, const std::vector<unsigned char>& opaque);
+// A held item as the third-person right hand shows it (HeldItemLayer.renderArmWithItem + the item model's
+// thirdperson_righthand display), in the hand's space: blocks, before the arm's own transform
+// (BipedModel.translateToHand). Callers place it with the arm's rotation and pivot, like mobs.h's weapons do.
+void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Quad>& out);
 // View space like appendFirstPersonArmQuads. Bows and crossbows switch to their pulling sprites and
 // take the "using item" pose while drawing.
 void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose, std::vector<Quad>& out);
@@ -116,6 +122,10 @@ struct PlayerPose {
     // Ticks since death (LivingEntity.deathTime plus the partial tick), or < 0 while alive. LivingRenderer
     // topples the body about its feet over 20 ticks: sqrt((t - 1) / 20 * 1.6) of 90 degrees.
     float deathTicks = -1.0f;
+    // The item in the right hand: the arm takes BipedModel's ITEM pose and the item is drawn in it.
+    bool holdsItem = false;
+    HeldItem heldItem = HeldItem::Sword;
+    DyeColor teamColor = DyeColor::Red;
 };
 // The six body cuboids (the skin's second layer is not drawn), posed like
 // BipedModel.setRotationAngles and placed like LivingRenderer.render.

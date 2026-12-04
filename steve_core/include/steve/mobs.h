@@ -122,7 +122,7 @@ Vec3d ravagerStrongKnockback(double dx, double dz);
 
 // RangedBowAttackGoal, as AbstractSkeletonEntity sets it up on Normal (a 20-tick draw, then 40 ticks before
 // the next) at targets within 15 blocks it has seen for a second, strafing round them meanwhile. Steve
-// balance: like Steve's own bow (weapons.h kBowDrawSpeedMultiplier) it all runs 3 times as fast, a full
+// balance: it all runs 3 times as fast (weapons.h kMobBowDrawSpeedMultiplier), a full
 // draw in 7 ticks and 13 between shots: one a second.
 struct BowBrain {
     int attackTime = -1;
@@ -148,7 +148,7 @@ struct BowBrain {
     // The goal stops (no target): put the bow down.
     void stop();
 };
-// BowItem.getPowerForTime at Steve's bow's draw speed (weapons.h bowPowerForTime).
+// BowItem.getPowerForTime at the skeleton's draw speed (weapons.h kMobBowDrawSpeedMultiplier).
 float mobBowPowerForTime(int ticksDrawn);
 // AbstractSkeletonEntity.performRangedAttack: the arrow's velocity in blocks per tick from `from` (the
 // skeleton's eye less 0.1, where ProjectileHelper.getMobArrow puts it), aimed a third of the way up the
@@ -337,5 +337,32 @@ void appendWitherSkullQuads(const Vec3d& pos, float yawDeg, float pitchDeg, bool
 // Quads drawn additively over the mob, in the same space (the wither's shield, WitherAuraLayer: its model
 // inflated 0.5, Texture::WitherArmor scrolling). Empty when there's none.
 void appendMobOverlayQuads(MobType type, const MobPose& pose, std::vector<Quad>& out);
+
+// --- Lead (CreatureEntity.tickLeash) ---
+// A leashed mob snaps free past 10 blocks from its holder, is pulled by 0.4 * d^2 per axis (d = the unit vector to
+// the holder, sign kept) from 6 to 10, and within 6 walks to the point 2 blocks short of the holder.
+constexpr double kLeashSnapDistance = 10.0;
+constexpr double kLeashPullDistance = 6.0;
+constexpr double kLeashSlack = 2.0;
+struct LeashTick {
+    bool snap = false;
+    Vec3d pull{0, 0, 0};      // blocks/tick added to the mob's velocity
+    bool walk = false;
+    Vec3d walkTo{0, 0, 0};
+};
+inline LeashTick leashTick(const Vec3d& mobPos, const Vec3d& holderPos) {
+    LeashTick t;
+    const Vec3d d = holderPos - mobPos;
+    const double dist = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    if (dist > kLeashSnapDistance) { t.snap = true; return t; }
+    if (dist > kLeashPullDistance) {
+        const double ux = d.x / dist, uy = d.y / dist, uz = d.z / dist;
+        t.pull = {std::copysign(ux * ux * 0.4, ux), std::copysign(uy * uy * 0.4, uy), std::copysign(uz * uz * 0.4, uz)};
+        return t;
+    }
+    t.walk = true;
+    t.walkTo = dist > 1.0e-9 ? mobPos + d * (std::max(dist - kLeashSlack, 0.0) / dist) : mobPos;
+    return t;
+}
 
 }  // namespace steve

@@ -649,6 +649,42 @@ static void testFire() {
     place(w, h, {7, 0, 7}, BlockState::wool(DyeColor::White));
     CHECK(!w.hasFire({7, 0, 7}));
 
+    // Flint and steel: team fire clings to the surface it was lit on, wherever that is.
+    {
+        FakeHooks h4;
+        SteveWorld w4(h4, 9);
+        w4.grid().setBlockState({10, 5, 10}, BlockState::pressurePlate(false));  // not flammable, no floor
+        CHECK(!w4.ignite({11, 5, 10}));  // plain fire has nothing to stand on here
+        const BlockOwner igniter{3, 2};
+        CHECK(w4.igniteTeam({11, 5, 10}, Direction::West, igniter));
+        CHECK(w4.hasFire({11, 5, 10}));
+        CHECK(w4.fireOwner({11, 5, 10}).team == 2 && w4.fireOwner({11, 5, 10}).playerId == 3);
+        const auto lit = w4.takeFireChanges();
+        CHECK(lit.size() == 1 && lit[0].team == 2 && lit[0].attach == static_cast<int>(Direction::West));
+        CHECK(w4.allFires().size() == 1);
+        w4.removeBlock({10, 5, 10});  // its surface is gone
+        runTicks(w4, 20 * 3);
+        CHECK(!w4.hasFire({11, 5, 10}));
+        CHECK(!w4.igniteTeam({11, 5, 10}, Direction::West, igniter) || !w4.hasFire({11, 5, 10}));
+    }
+    // Team fire spreads as team fire.
+    {
+        FakeHooks h5;
+        SteveWorld w5(h5, 11);
+        for (int x = -2; x <= 2; ++x)
+            for (int z = -2; z <= 2; ++z) place(w5, h5, {x, 0, z}, BlockState::wool(DyeColor::White));
+        CHECK(w5.igniteTeam({0, 1, 0}, Direction::Down, BlockOwner{4, 3}));
+        bool spread = false;
+        for (int i = 0; i < 20 * 60; ++i) {
+            w5.tick();
+            for (const BlockPos& c : w5.fireCells()) {
+                CHECK(w5.fireOwner(c).team == 3);
+                spread |= !(c == BlockPos{0, 1, 0});
+            }
+        }
+        CHECK(spread);
+    }
+
     // Fire next to TNT eventually burns it, and it goes off.
     FakeHooks h2;
     SteveWorld w2(h2, 7);
@@ -806,9 +842,9 @@ static void testMinecart() {
 
 static void testWeapons() {
     CHECK(bowPowerForTime(0) == 0.0f);
-    // Steve's bow draws 3x faster: 2 ticks now equals vanilla's 6 ticks (f = 0.3).
-    CHECK(near(bowPowerForTime(2), (0.09 + 0.6) / 3.0, 1e-6));
-    CHECK(bowPowerForTime(7) == 1.0f && bowPowerForTime(100) == 1.0f);
+    // Steve's bow draws 1.5x faster: 4 ticks equals vanilla's 6 ticks (f = 0.3).
+    CHECK(near(bowPowerForTime(4), (0.09 + 0.6) / 3.0, 1e-6));
+    CHECK(bowPowerForTime(14) == 1.0f && bowPowerForTime(100) == 1.0f);
     CHECK(!bowCanFire(bowPowerForTime(0)));
     CHECK(bowIsCrit(1.0f) && near(bowVelocity(1.0f), 3.0));
     CHECK(crossbowChargeForTime(25) == 1.0f && near(crossbowChargeForTime(5), 0.2));
@@ -831,10 +867,10 @@ static void testWeapons() {
     const int bowCrit = arrowDamage(3.0, kBowArrowBaseDamage, true, r);
     CHECK(bowCrit >= 6 && bowCrit <= 10);
 
-    // bowShoot: too short a draw fires nothing; a full draw is a crit arrow with the buffed damage.
+    // bowShoot: too short a draw fires nothing; a full draw (14 ticks at 1.5x) is a crit arrow with the buffed damage.
     JavaRandom br(7);
     CHECK(!bowShoot(0, 0.0f, 0.0f, Vec3d{0, 0, 0}, Vec3d{0, 0, 0}, true, 3, br).has_value());
-    const Optional<ArrowState> shot = bowShoot(7, 0.0f, 0.0f, Vec3d{1, 2, 3}, Vec3d{0, 0, 0}, true, 3, br);
+    const Optional<ArrowState> shot = bowShoot(14, 0.0f, 0.0f, Vec3d{1, 2, 3}, Vec3d{0, 0, 0}, true, 3, br);
     CHECK(shot.has_value());
     if (shot) {
         CHECK(shot->crit && shot->ownerId == 3 && near(shot->baseDamage, kBowArrowBaseDamage));
@@ -979,8 +1015,8 @@ static void testNetwork() {
     CHECK(joiner.getBlockState({-40, 0, 0}) == BlockState::rail(RailShape::NorthEast));
 
     std::vector<FireChange> fires;
-    CHECK(net::decodeMessage(net::encodeFireChanges({{{-5, 1, 7}, true}, {{2, 2, 2}, false}}), client, &fires));
-    CHECK(fires.size() == 2 && fires[0].pos == (BlockPos{-5, 1, 7}) && fires[0].lit && !fires[1].lit);
+    CHECK(net::decodeMessage(net::encodeFireChanges({{{-5, 1, 7}, true, 2, 4}, {{2, 2, 2}, false}}), client, &fires));
+    CHECK(fires.size() == 2 && fires[0].pos == (BlockPos{-5, 1, 7}) && fires[0].lit && fires[0].team == 2 && fires[0].attach == 4 && !fires[1].lit && fires[1].team == -1);
 
     std::vector<uint8_t> truncated = messages[0];
     truncated.pop_back();
@@ -1038,11 +1074,59 @@ static void testMeshing() {
     CHECK(faceShade(Direction::Up) == 1.0f && faceShade(Direction::Down) == 0.5f && faceShade(Direction::East) == 0.6f);
 }
 
+// HeldItemLayer + handheld.json's thirdperson_righthand: the sword's tip, worked out by hand (scale .85; Z 55 then
+// Y -90 then X 0; translate (0, 4, .5)/16; into the hand (1/16, .125, -.625); Y 180; X -90).
+static void testThirdPersonItem() {
+    std::vector<Quad> quads;
+    appendThirdPersonItemQuads(HeldItem::Sword, DyeColor::Red, quads);
+    CHECK(!quads.empty());
+    float best = 1e9f;
+    for (const Quad& q : quads)
+        for (const MeshVertex& v : q.v) {
+            const float dx = v.x + 0.0625f, dy = v.y - 0.698f, dz = v.z + 0.967f;
+            best = std::min(best, std::sqrt(dx * dx + dy * dy + dz * dz));
+        }
+    CHECK(best < 0.03f);  // the sprite is a slab: its faces sit about 0.027 either side
+
+    // A player holding an item draws more quads, with the arm bent forward (ITEM pose).
+    PlayerPose pose{};
+    pose.position = Vec3d{0, 0, 0};
+    std::vector<Quad> bare, armed;
+    appendPlayerQuads(pose, bare);
+    pose.holdsItem = true;
+    pose.heldItem = HeldItem::Sword;
+    appendPlayerQuads(pose, armed);
+    CHECK(armed.size() > bare.size());
+}
+
 static void testHud() {
     const auto bar = hud::layoutHotbar(427, 240, 2);
     CHECK(bar.barX == 213 - 91 && bar.barY == 218);
     CHECK(bar.selectorX == 213 - 92 + 40 && bar.slots[0].x == 213 - 88 && bar.slots[0].y == 221);
     CHECK(hud::itemCountForMetal(200, 8) == 25 && hud::itemCountForMetal(7, 8) == 0);
+
+    // Reference screenshot: 1920x1080 at GUI scale 4 (480x270), level 4, digit advance 6.
+    unsigned char adv[256];
+    for (int i = 0; i < 256; ++i) adv[i] = 6;
+    const auto xp = hud::layoutExpBar(480, 270, hud::textWidth("4", adv));
+    CHECK(xp.barX == 149 && xp.barY == 241 && xp.levelX == 237 && xp.levelY == 235);
+    CHECK(hud::textWidth("12", adv) == 12);
+    CHECK(hud::itemNameAlpha(0) == 255 && hud::itemNameAlpha(30) == 255 && hud::itemNameAlpha(35) == 128 && hud::itemNameAlpha(40) == 0);
+    const auto nm = hud::layoutItemName(480, 270, 100);
+    CHECK(nm.x == 190 && nm.y == 211);
+
+    // Attack indicator: just swung = empty bar, mid-recharge fills, charged shows the sword only on a target.
+    const auto fresh = hud::layoutAttackIndicator(480, 270, 1.0f, true, false);
+    CHECK(fresh.kind == hud::AttackIndicator::Kind::Charging && fresh.fill == 0 && fresh.x == 232 && fresh.y == 144);
+    const auto mid = hud::layoutAttackIndicator(480, 270, 0.5f, true, false);
+    CHECK(mid.kind == hud::AttackIndicator::Kind::Charging && mid.fill == 8);
+    CHECK(hud::layoutAttackIndicator(480, 270, 0.0f, false, true).kind == hud::AttackIndicator::Kind::None);
+    const auto ready = hud::layoutAttackIndicator(480, 270, 0.0f, true, true);
+    CHECK(ready.kind == hud::AttackIndicator::Kind::Ready && ready.crit);
+    CHECK(!hud::layoutAttackIndicator(480, 270, 0.0f, true, false).crit);
+    // The server's crit needs strength > 0.9: the indicator's strength agrees at 11 ticks (not 10).
+    CHECK(hud::swordStrength(1.0f / 12.0f) > 0.9f && hud::swordStrength(2.0f / 12.0f) < 0.9f);
+    CHECK(near(hud::swordStrength(0.0f), 1.0) && near(hud::swordStrength(1.0f), 0.5 / 12.5));
 
     const auto full = hud::fromTf2Health(150, 150);
     CHECK(full.health == 20 && full.absorption == 0);
@@ -1488,6 +1572,16 @@ static void testMobs() {
     CHECK(maxY < 64.0f + 1.2f);
 }
 
+static void testLeash() {
+    CHECK(leashTick({0, 0, 0}, {11, 0, 0}).snap);
+    const LeashTick pull = leashTick({0, 0, 0}, {8, 0, 0});
+    CHECK(!pull.snap && !pull.walk && pull.pull.x == 0.4 && pull.pull.y == 0.0 && pull.pull.z == 0.0);
+    CHECK(leashTick({0, 0, 0}, {-8, 0, 0}).pull.x == -0.4);
+    const LeashTick walk = leashTick({0, 0, 0}, {4, 0, 0});
+    CHECK(walk.walk && walk.walkTo.x == 2.0);
+    CHECK(leashTick({0, 0, 0}, {1, 0, 0}).walkTo.x == 0.0);  // closer than the slack: stays put
+}
+
 int main() {
     testDirection();
     testBitArray();
@@ -1519,12 +1613,14 @@ int main() {
     testNetwork();
     testMeshing();
     testHud();
+    testThirdPersonItem();
     testEntityModels();
     testMobs();
     testRavager();
     testSkeletonCreeperVindicator();
     testGhastWither();
     testCooldownOverlay();
+    testLeash();
     std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);
     return g_failures == 0 ? 0 : 1;
 }

@@ -134,17 +134,29 @@ std::vector<ModelElement> fireUp(Texture t, bool alt) {
 
 }  // namespace
 
-void appendFireQuads(const BlockGrid& grid, const BlockPos& pos, bool solidFloorBelow, std::vector<Quad>& out) {
+void appendFireQuads(const BlockGrid& grid, const BlockPos& pos, bool solidFloorBelow, std::vector<Quad>& out, int attach) {
     // FireBlock.getStateForPlacement: the connection properties are only set
     // when the fire is NOT standing on something sturdy or flammable.
     bool north = false, east = false, south = false, west = false, up = false;
-    const bool onFloor = solidFloorBelow || grid.getBlockState(pos.below()).isFlammable();
+    const bool onFloor = solidFloorBelow || grid.getBlockState(pos.below()).isFlammable() ||
+                         attach == static_cast<int>(Direction::Down);
     if (!onFloor) {
         north = grid.getBlockState(pos.relative(Direction::North)).isFlammable();
         east = grid.getBlockState(pos.relative(Direction::East)).isFlammable();
         south = grid.getBlockState(pos.relative(Direction::South)).isFlammable();
         west = grid.getBlockState(pos.relative(Direction::West)).isFlammable();
         up = grid.getBlockState(pos.above()).isFlammable();
+    }
+    // Fire lit on a surface hugs it, whatever the surface is made of.
+    if (attach >= 0) {
+        switch (static_cast<Direction>(attach)) {
+            case Direction::North: north = true; break;
+            case Direction::East: east = true; break;
+            case Direction::South: south = true; break;
+            case Direction::West: west = true; break;
+            case Direction::Up: up = true; break;
+            case Direction::Down: break;
+        }
     }
     const bool noConnections = !north && !east && !south && !west && !up;
     if (noConnections) {
@@ -321,6 +333,8 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
                      std::cos(swing + static_cast<float>(kPi)) * 1.4f * amount};
     float yRot[6] = {pose.headYaw * kDegToRad, 0, 0, 0, 0, 0};
     float zRot[6] = {0, 0, 0, 0, 0, 0};
+    // BipedModel.setRotationAngles, rightArmPose ITEM: the arm hangs bent a little forward.
+    if (pose.holdsItem) xRot[2] = xRot[2] * 0.5f - 0.31415927f;
     // Idle sway (BipedModel.func_212844_a / PlayerModel).
     const float sway = std::cos(pose.ageInTicks * 0.09f) * 0.05f + 0.05f;
     const float bob = std::sin(pose.ageInTicks * 0.067f) * 0.05f;
@@ -360,6 +374,18 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
         yOffset += 0.5f * 0.9375f * std::sin(deathAngle * kDegToRad);
     }
 
+    // LivingRenderer: rotate Y(180 - yaw), rotate Z(death), scale(-1, -1, 1) and translate(0, -1.501, 0);
+    // PlayerRenderer.preRenderCallback: scale 0.9375. From model space (blocks) to grid space.
+    auto place = [&](V3 m) {
+        m = {-m.x, 1.501f - m.y, m.z};
+        m = {m.x * 0.9375f, m.y * 0.9375f, m.z * 0.9375f};
+        if (deathAngle != 0.0f) m = rotateAxis(m, Axis::Z, deathAngle);
+        m = rotateAxis(m, Axis::Y, 180.0f - pose.bodyYaw);
+        m.y += yOffset;
+        return V3{static_cast<float>(pose.position.x) + m.x, static_cast<float>(pose.position.y) + m.y,
+                  static_cast<float>(pose.position.z) + m.z};
+    };
+
     for (int part = 0; part < 6; ++part) {
         const PlayerPart& c = kPlayerParts[part];
         const float x0 = c.x0, y0 = c.y0, z0 = c.z0;
@@ -388,15 +414,7 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
                 m = rotateAxis(m, Axis::Y, yRot[part] / kDegToRad);
                 m = rotateAxis(m, Axis::Z, zRot[part] / kDegToRad);
                 m = {m.x + c.px * kScale, m.y + pivotY[part] * kScale, m.z + pivotZ[part] * kScale};
-                // LivingRenderer: rotate Y(180 - yaw), rotate Z(death), scale(-1, -1, 1) and
-                // translate(0, -1.501, 0); PlayerRenderer.preRenderCallback: scale 0.9375.
-                m = {-m.x, 1.501f - m.y, m.z};
-                m = {m.x * 0.9375f, m.y * 0.9375f, m.z * 0.9375f};
-                if (deathAngle != 0.0f) m = rotateAxis(m, Axis::Z, deathAngle);
-                m = rotateAxis(m, Axis::Y, 180.0f - pose.bodyYaw);
-                m.y += yOffset;
-                world[i] = {static_cast<float>(pose.position.x) + m.x, static_cast<float>(pose.position.y) + m.y,
-                            static_cast<float>(pose.position.z) + m.z};
+                world[i] = place(m);
                 q.v[i] = MeshVertex{world[i].x, world[i].y, world[i].z, us[i], vs[i]};
             }
             q.texture = Texture::Steve;
@@ -405,6 +423,34 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
             q.shade = faceShade(q.face);
             q.cutout = true;
             q.doubleSided = true;  // the scale(-1,-1,1) flips winding; draw both sides
+            q.block = BlockPos::containing(pose.position);
+            out.push_back(q);
+        }
+    }
+
+    if (pose.holdsItem) {
+        // HeldItemLayer: into the right hand (translateToHand = the arm's pivot and rotation; sneaking also
+        // lowers the item by 0.2).
+        std::vector<Quad> item;
+        appendThirdPersonItemQuads(pose.heldItem, pose.teamColor, item);
+        for (Quad q : item) {
+            V3 world[4];
+            for (int i = 0; i < 4; ++i) {
+                V3 m{q.v[i].x, q.v[i].y, q.v[i].z};
+                m = rotateAxis(m, Axis::X, xRot[2] / kDegToRad);
+                m = rotateAxis(m, Axis::Y, yRot[2] / kDegToRad);
+                m = rotateAxis(m, Axis::Z, zRot[2] / kDegToRad);
+                m = {m.x + kPlayerParts[2].px * kScale, m.y + pivotY[2] * kScale, m.z + pivotZ[2] * kScale};
+                if (pose.sneaking) m.y += 0.2f;
+                world[i] = place(m);
+                q.v[i].x = world[i].x;
+                q.v[i].y = world[i].y;
+                q.v[i].z = world[i].z;
+            }
+            q.face = nearestFace(world);
+            q.shade = faceShade(q.face);
+            q.cutout = true;
+            q.doubleSided = true;  // the scale(-1,-1,1) flips winding
             q.block = BlockPos::containing(pose.position);
             out.push_back(q);
         }
@@ -570,6 +616,7 @@ const char* spriteMaskName(Texture t) {
         case Texture::ItemIronAxe: return "iron_axe";
         case Texture::ItemGhastSpawnEgg: return "ghast_spawn_egg";
         case Texture::ItemWitherSummon: return "wither_summon";
+        case Texture::ItemLead: return "lead";
         default: return nullptr;
     }
 }
@@ -636,27 +683,13 @@ void appendSprite(Texture texture, std::vector<Quad>& out) {
 V3 scaleV(V3 v, float sx, float sy, float sz) { return {v.x * sx, v.y * sy, v.z * sz}; }
 V3 moveV(V3 v, float x, float y, float z) { return {v.x + x, v.y + y, v.z + z}; }
 
-}  // namespace
+enum class Display { Sprite, Rod, Block };
 
-void appendItemSpriteQuads(Texture texture, std::vector<Quad>& out) {
-    appendSprite(texture, out);
-}
-
-void setSpriteMask(const std::string& name, int width, int height, const std::vector<unsigned char>& opaque) {
-    SpriteMask m;
-    m.w = width;
-    m.h = height;
-    m.opaque = opaque;
-    spriteMasks()[name] = m;
-}
-
-void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose, std::vector<Quad>& out) {
-    constexpr float kS = 0.0625f;
-    const bool drawing = pose.drawTicks >= 0.0f;
-
-    // ---- the item's own geometry, in 0..1 model space
-    std::vector<Quad> quads;
-    enum class Display { Sprite, Rod, Block } display = Display::Sprite;
+// The item's own geometry in 0..1 model space and how its model displays (bows and crossbows switch to their
+// pulling sprites while drawn: drawTicks >= 0).
+void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vector<Quad>& quads, Display& display) {
+    const bool drawing = drawTicks >= 0.0f;
+    display = Display::Sprite;
     switch (item) {
         case HeldItem::Wool: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, BlockState::wool(teamColor), quads); display = Display::Block; break;
         case HeldItem::Tnt: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, BlockState::tnt(), quads); display = Display::Block; break;
@@ -677,11 +710,12 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
         case HeldItem::SpawnEggVindicator: appendSprite(Texture::ItemVindicatorSpawnEgg, quads); break;
         case HeldItem::SpawnEggGhast: appendSprite(Texture::ItemGhastSpawnEgg, quads); break;
         case HeldItem::WitherSummon: appendSprite(Texture::ItemWitherSummon, quads); break;
+        case HeldItem::Lead: appendSprite(Texture::ItemLead, quads); break;
         case HeldItem::Bow: {
             // bow.json overrides: pull >= 0.65 -> pulling_1, >= 0.9 -> pulling_2 (BowItem.getPowerForTime).
             Texture t = Texture::ItemBow;
             if (drawing) {
-                const float p = bowPowerForTime(static_cast<int>(pose.drawTicks));
+                const float p = bowPowerForTime(static_cast<int>(drawTicks));
                 t = p >= 0.9f ? Texture::ItemBowPulling2 : p >= 0.65f ? Texture::ItemBowPulling1 : Texture::ItemBowPulling0;
             }
             appendSprite(t, quads);
@@ -690,13 +724,37 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
         case HeldItem::Crossbow: {
             Texture t = Texture::ItemCrossbow;
             if (drawing) {
-                const float c = pose.drawTicks / static_cast<float>(kCrossbowChargeTicks);
+                const float c = drawTicks / static_cast<float>(kCrossbowChargeTicks);
                 t = c >= 1.0f ? Texture::ItemCrossbowPulling2 : c >= 0.58f ? Texture::ItemCrossbowPulling1 : Texture::ItemCrossbowPulling0;
             }
             appendSprite(t, quads);
             break;
         }
     }
+}
+
+}  // namespace
+
+void appendItemSpriteQuads(Texture texture, std::vector<Quad>& out) {
+    appendSprite(texture, out);
+}
+
+void setSpriteMask(const std::string& name, int width, int height, const std::vector<unsigned char>& opaque) {
+    SpriteMask m;
+    m.w = width;
+    m.h = height;
+    m.opaque = opaque;
+    spriteMasks()[name] = m;
+}
+
+void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose, std::vector<Quad>& out) {
+    constexpr float kS = 0.0625f;
+    const bool drawing = pose.drawTicks >= 0.0f;
+
+    // ---- the item's own geometry, in 0..1 model space
+    std::vector<Quad> quads;
+    Display display = Display::Sprite;
+    itemGeometry(item, teamColor, pose.drawTicks, quads, display);
 
     // ---- hand pose parameters (renderItemInFirstPerson, right hand)
     const float sw = pose.swingProgress;
@@ -779,6 +837,42 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
             q.v[i].z = m.z;
         }
         q.block = BlockPos{0, 0, 0};
+        out.push_back(q);
+    }
+}
+
+// ItemCameraTransforms.apply for the third-person right hand: scale, then Quaternion(rotX, rotY, rotZ), which
+// turns a point about Z first, then Y, then X, then translate (the JSON's translation is in 1/16 blocks).
+void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Quad>& out) {
+    constexpr float kS = 0.0625f;
+    std::vector<Quad> quads;
+    Display display;
+    itemGeometry(item, teamColor, -1.0f, quads, display);
+
+    // thirdperson_righthand: item/generated, item/handheld, bow, crossbow, handheld_rod and block/block.
+    struct Disp { float rx, ry, rz, tx, ty, tz, scale; } d{0, 0, 0, 0, 3, 1, 0.55f};
+    if (display == Display::Block) d = {75, 45, 0, 0, 2.5f, 0, 0.375f};
+    else if (display == Display::Rod) d = {0, 90, 55, 0, 4, 2.5f, 0.85f};
+    else if (item == HeldItem::Sword) d = {0, -90, 55, 0, 4, 0.5f, 0.85f};
+    else if (item == HeldItem::Bow) d = {-80, 260, -40, -1, -2, 2.5f, 0.9f};
+    else if (item == HeldItem::Crossbow) d = {-90, 0, -60, 2, 0.1f, -3, 0.9f};
+
+    for (Quad q : quads) {
+        for (int i = 0; i < 4; ++i) {
+            V3 m{q.v[i].x - 0.5f, q.v[i].y - 0.5f, q.v[i].z - 0.5f};  // renderItem centres the model
+            m = scaleV(m, d.scale, d.scale, d.scale);
+            m = rotateAxis(m, Axis::Z, d.rz);
+            m = rotateAxis(m, Axis::Y, d.ry);
+            m = rotateAxis(m, Axis::X, d.rx);
+            m = moveV(m, d.tx * kS, d.ty * kS, d.tz * kS);
+            // HeldItemLayer.renderArmWithItem: rotate X(-90), rotate Y(180), translate(1/16, 0.125, -0.625).
+            m = moveV(m, kS, 0.125f, -0.625f);
+            m = rotateAxis(m, Axis::Y, 180.0f);
+            m = rotateAxis(m, Axis::X, -90.0f);
+            q.v[i].x = m.x;
+            q.v[i].y = m.y;
+            q.v[i].z = m.z;
+        }
         out.push_back(q);
     }
 }

@@ -91,6 +91,8 @@ std::vector<uint8_t> encodeFireChanges(const std::vector<FireChange>& changes) {
     for (const FireChange& c : changes) {
         w.writeLong(static_cast<uint64_t>(packBlockPos(c.pos)));
         w.writeByte(c.lit ? 1 : 0);
+        w.writeByte(static_cast<uint8_t>(c.team + 1));
+        w.writeByte(static_cast<uint8_t>(c.attach + 1));
     }
     return w.bytes();
 }
@@ -133,8 +135,10 @@ bool decodeMessage(const std::vector<uint8_t>& message, BlockGrid& grid, std::ve
             for (int32_t i = 0; i < n; ++i) {
                 const BlockPos pos = unpackBlockPos(static_cast<int64_t>(r.readLong()));
                 const bool lit = r.readByte() != 0;
+                const int team = static_cast<int>(r.readByte()) - 1;
+                const int attach = static_cast<int>(r.readByte()) - 1;
                 if (r.failed()) return false;
-                if (fireOut) fireOut->push_back({pos, lit});
+                if (fireOut) fireOut->push_back({pos, lit, team, attach});
             }
             break;
         }

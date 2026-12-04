@@ -20,7 +20,19 @@ constexpr int kDifficultyId = 2;    // Difficulty.NORMAL
 
 int SteveWorld::fireAge(const BlockPos& pos) const {
     auto it = fire_.find(pos);
-    return it == fire_.end() ? -1 : it->second;
+    return it == fire_.end() ? -1 : it->second.age;
+}
+
+BlockOwner SteveWorld::fireOwner(const BlockPos& pos) const {
+    auto it = fire_.find(pos);
+    return it == fire_.end() ? BlockOwner() : it->second.owner;
+}
+
+std::vector<FireChange> SteveWorld::allFires() const {
+    std::vector<FireChange> out;
+    out.reserve(fire_.size());
+    for (const auto& kv : fire_) out.push_back({kv.first, true, kv.second.owner.team, kv.second.attach});
+    return out;
 }
 
 std::vector<BlockPos> SteveWorld::fireCells() const {
@@ -36,11 +48,14 @@ std::vector<FireChange> SteveWorld::takeFireChanges() {
     return out;
 }
 
-void SteveWorld::setFire(const BlockPos& pos, int age) {
+void SteveWorld::setFire(const BlockPos& pos, int age, const BlockOwner& owner, int attach) {
     const bool isNew = !hasFire(pos);
-    fire_[pos] = age;
+    FireCell& cell = fire_[pos];
+    cell.age = age;
     if (isNew) {
-        fireChanges_.push_back({pos, true});
+        cell.owner = owner;
+        cell.attach = attach;
+        fireChanges_.push_back({pos, true, owner.team, attach});
         emit(WorldEventType::FireIgnited, pos, BlockState::air());
         // FireBlock.onPlace
         if (!fireCanSurvive(pos)) {
@@ -66,6 +81,13 @@ bool SteveWorld::ignite(const BlockPos& cell) {
     return hasFire(cell);
 }
 
+bool SteveWorld::igniteTeam(const BlockPos& cell, Direction into, const BlockOwner& owner) {
+    // Unlike ignite, a brush poking into the cell is fine: the fire clings to that surface.
+    if (!getBlockState(cell).isAir() || hasFire(cell)) return false;
+    setFire(cell, 0, owner, static_cast<int>(into));
+    return hasFire(cell);
+}
+
 bool SteveWorld::igniteTnt(const BlockPos& pos, const BlockOwner& owner) {
     // TNTBlock.use with flint and steel: catchFire, then the block is removed.
     if (!getBlockState(pos).is(BlockType::Tnt)) return false;
@@ -87,9 +109,17 @@ int SteveWorld::extinguishInRadius(const Vec3d& center, double radius) {
     return n;
 }
 
+bool SteveWorld::attachedSurfaceSolid(const BlockPos& pos) const {
+    // Team fire clings to the surface it was lit on: a block of Steve's or a brush.
+    auto it = fire_.find(pos);
+    if (it == fire_.end() || it->second.attach < 0) return false;
+    const BlockPos n = pos.relative(static_cast<Direction>(it->second.attach));
+    return !getBlockState(n).isAir() || hooks_.cellInsideWorldGeometry(n);
+}
+
 bool SteveWorld::fireCanSurvive(const BlockPos& pos) const {
     // FireBlock.canSurvive: sturdy floor below, or something flammable beside it.
-    return canSupportRigidBlock(pos.below()) || isValidFireLocation(pos);
+    return canSupportRigidBlock(pos.below()) || isValidFireLocation(pos) || attachedSurfaceSolid(pos);
 }
 
 bool SteveWorld::isValidFireLocation(const BlockPos& pos) const {
@@ -108,7 +138,7 @@ int SteveWorld::getFireOdds(const BlockPos& pos) const {
     return odds;
 }
 
-void SteveWorld::tryCatchFire(const BlockPos& pos, int chance, int age) {
+void SteveWorld::tryCatchFire(const BlockPos& pos, int chance, int age, const BlockOwner& fireOwner) {
     // FireBlock.tryCatchFire: maybe burn the neighbour, sometimes leaving fire behind.
     const BlockState s = getBlockState(pos);
     if (random_.nextInt(chance) < s.burnOdds()) {
@@ -117,7 +147,7 @@ void SteveWorld::tryCatchFire(const BlockPos& pos, int chance, int age) {
             const int j = std::min(age + random_.nextInt(5) / 4, 15);
             removeBlock(pos);
             emit(WorldEventType::BlockDestroyed, pos, s);
-            setFire(pos, j);
+            setFire(pos, j, fireOwner);
         } else {
             removeBlock(pos);
             emit(WorldEventType::BlockDestroyed, pos, s);
@@ -133,12 +163,13 @@ void SteveWorld::fireTick(const BlockPos& pos) {
         return;
     }
     const int i = fireAge(pos);
+    const BlockOwner owner = fireOwner(pos);  // a copy: setFire below may rehash fire_
     const int j = std::min(15, i + random_.nextInt(3) / 2);
-    if (i != j) fire_[pos] = j;
+    if (i != j) fire_[pos].age = j;
 
     scheduleTick(pos, TickKind::Fire, kFireTickDelay + random_.nextInt(10));
     if (!isValidFireLocation(pos)) {
-        if (!canSupportRigidBlock(pos.below()) || i > 3) removeFire(pos);
+        if (!(canSupportRigidBlock(pos.below()) || attachedSurfaceSolid(pos)) || i > 3) removeFire(pos);
         return;
     }
     if (i == 15 && random_.nextInt(4) == 0 && !getBlockState(pos.below()).isFlammable()) {
@@ -146,12 +177,12 @@ void SteveWorld::fireTick(const BlockPos& pos) {
         return;
     }
 
-    tryCatchFire(pos.relative(Direction::East), 300, i);
-    tryCatchFire(pos.relative(Direction::West), 300, i);
-    tryCatchFire(pos.below(), 250, i);
-    tryCatchFire(pos.above(), 250, i);
-    tryCatchFire(pos.relative(Direction::North), 300, i);
-    tryCatchFire(pos.relative(Direction::South), 300, i);
+    tryCatchFire(pos.relative(Direction::East), 300, i, owner);
+    tryCatchFire(pos.relative(Direction::West), 300, i, owner);
+    tryCatchFire(pos.below(), 250, i, owner);
+    tryCatchFire(pos.above(), 250, i, owner);
+    tryCatchFire(pos.relative(Direction::North), 300, i, owner);
+    tryCatchFire(pos.relative(Direction::South), 300, i, owner);
 
     for (int l = -1; l <= 1; ++l)
         for (int i1 = -1; i1 <= 1; ++i1)
@@ -165,7 +196,7 @@ void SteveWorld::fireTick(const BlockPos& pos) {
                 const int i2 = (l1 + 40 + kDifficultyId * 7) / (i + 30);
                 if (i2 > 0 && random_.nextInt(k1) <= i2) {
                     const int j2 = std::min(15, i + random_.nextInt(5) / 4);
-                    setFire(p, j2);
+                    setFire(p, j2, owner);
                 }
             }
 }

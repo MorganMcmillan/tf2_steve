@@ -19,6 +19,46 @@ HotbarLayout layoutHotbar(int screenWidth, int screenHeight, int selectedSlot) {
     return out;
 }
 
+ExpBarLayout layoutExpBar(int w, int h, int tw) {
+    return ExpBarLayout{w / 2 - 91, h - 32 + 3, (w - tw) / 2, h - 31 - 4};
+}
+
+int textWidth(const char* s, const unsigned char advances[256]) {
+    int sum = 0;
+    for (; *s; ++s) sum += advances[static_cast<unsigned char>(*s)];
+    return sum;
+}
+
+ItemNameLayout layoutItemName(int w, int h, int tw) { return ItemNameLayout{(w - tw) / 2, h - 59}; }
+
+int itemNameAlpha(int t) {
+    if (t < 0) t = 0;
+    if (t >= 40) return 0;
+    return std::min(255, (40 - t) * 256 / 10);
+}
+
+float swordStrength(float fractionLeft) {
+    const float f = std::min(1.0f, std::max(0.0f, fractionLeft));
+    return (kSwordRechargeTicks * (1.0f - f) + 0.5f) / (kSwordRechargeTicks + 0.5f);
+}
+
+AttackIndicator layoutAttackIndicator(int w, int h, float fractionLeft, bool targetInReach, bool airborne) {
+    AttackIndicator out;
+    const float strength = swordStrength(fractionLeft);
+    out.x = w / 2 - 8;
+    out.y = h / 2 - 7 + 16;
+    if (strength >= 1.0f) {
+        if (targetInReach) {
+            out.kind = AttackIndicator::Kind::Ready;
+            out.crit = airborne;
+        }
+    } else {
+        out.kind = AttackIndicator::Kind::Charging;
+        out.fill = static_cast<int>(strength * 17.0f);
+    }
+    return out;
+}
+
 MinecraftHealth fromTf2Health(int hp, int maxHp) {
     MinecraftHealth out{0, 20.0f, 0.0f};
     if (maxHp <= 0) return out;

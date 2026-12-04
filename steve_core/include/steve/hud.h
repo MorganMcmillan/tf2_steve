@@ -34,6 +34,36 @@ struct CooldownRect {
 };
 CooldownRect cooldownOverlay(int slotX, int slotY, float fractionLeft);
 
+// --- Experience bar and selected-item name (IngameGui.renderExpBar, renderSelectedItemName) ---
+struct ExpBarLayout {
+    int barX, barY;      // icons.png (0, 64) 182x5
+    int levelX, levelY;  // the level number, drawn with four black outlines then 0x80FF20
+};
+ExpBarLayout layoutExpBar(int screenWidth, int screenHeight, int textWidth);
+// Font.width: the sum of glyph advances (font/ascii.png, scripts/steve_font_widths.txt). Bytes only.
+int textWidth(const char* s, const unsigned char advances[256]);
+// The item name's top-left (centred, 59 above the bottom) and its alpha, `ticksSinceChange` ticks after the
+// held item changed: opaque for 30 ticks, then fading out by tick 40 (toolHighlightTimer * 256 / 10).
+struct ItemNameLayout { int x, y; };
+ItemNameLayout layoutItemName(int screenWidth, int screenHeight, int textWidth);
+int itemNameAlpha(int ticksSinceChange);
+
+// --- Attack indicator (IngameGui.renderCrosshair, attackIndicator = crosshair) for Steve's sword ---
+// The sword recharges in kSwordRechargeTicks; the server publishes the time left as the sword slot's cooldown
+// (fraction left, 1 just swung .. 0 ready). A swing hits as a full crit when charged and Steve is airborne
+// (isMeleeJumpCrit), so the ready icon marks that case.
+constexpr float kSwordRechargeTicks = 12.0f;  // attackStrengthScale reaches 1 after 12 ticks (12.5 with its +0.5)
+// PlayerEntity.getAttackStrengthScale for that fraction.
+float swordStrength(float fractionLeft);
+struct AttackIndicator {
+    enum class Kind { None, Charging, Ready } kind = Kind::None;
+    int x = 0, y = 0;    // top-left, 16 px wide, 16 below the crosshair's top
+    int fill = 0;        // Charging: width of the filled part of the 16x4 bar (icons.png (52, 94))
+    bool crit = false;   // Ready and airborne: the swing would be a crit
+};
+// Charging draws the bar (36, 94) and its fill; Ready (charged and a target in reach) draws the sword (68, 94).
+AttackIndicator layoutAttackIndicator(int screenWidth, int screenHeight, float fractionLeft, bool targetInReach, bool airborne);
+
 // --- Health ---
 // TF2 health mapped onto Minecraft's scale: max health is 20 half-hearts,
 // overheal becomes absorption (golden) half-hearts.

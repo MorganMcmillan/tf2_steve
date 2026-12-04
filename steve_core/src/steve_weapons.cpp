@@ -12,8 +12,8 @@ namespace {
 constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
 }
 
-float bowPowerForTime(int ticksDrawn) {
-    float f = static_cast<float>(ticksDrawn) * kBowDrawSpeedMultiplier / 20.0f;
+float bowPowerForTime(int ticksDrawn, float speed) {
+    float f = static_cast<float>(ticksDrawn) * speed / 20.0f;
     f = (f * f + f * 2.0f) / 3.0f;
     return f > 1.0f ? 1.0f : f;
 }

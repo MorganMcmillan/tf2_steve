@@ -25,6 +25,8 @@ struct BlockChange {
 struct FireChange {
     BlockPos pos;
     bool lit;
+    int team = -1;    // < 0: ordinary fire; else a team's flint and steel fire
+    int attach = -1;  // Direction from the fire into the surface it was lit on; -1 = none
 };
 
 class BlockGrid {

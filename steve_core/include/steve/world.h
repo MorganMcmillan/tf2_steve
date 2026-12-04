@@ -270,8 +270,14 @@ public:
     // --- fire (FireBlock) ---
     bool hasFire(const BlockPos& pos) const { return fire_.count(pos) != 0; }
     int fireAge(const BlockPos& pos) const;
-    // Light fire in an empty cell (flint and steel / Pyro flames). False if it can't burn there.
+    // Light ordinary fire in an empty cell (Pyro flames, cheats). False if it can't burn there.
     bool ignite(const BlockPos& cell);
+    // Flint and steel: team fire in `cell`, clinging to the surface on its `into` side. Burns on any surface.
+    bool igniteTeam(const BlockPos& cell, Direction into, const BlockOwner& owner);
+    // Who lit the fire at `pos` (team < 0: ordinary fire or none).
+    BlockOwner fireOwner(const BlockPos& pos) const;
+    // Every fire as a "lit" change, for a full sync.
+    std::vector<FireChange> allFires() const;
     // Light the cell on `face` of a block, like flint and steel on that face.
     bool igniteFace(const BlockPos& block, Direction face) { return ignite(block.relative(face)); }
     // Flint and steel used on a TNT block: it is removed and primed at once, credited to `owner`.
@@ -355,12 +361,13 @@ private:
     void explosionFinalize(const Explosion& e);
 
     // fire
-    void setFire(const BlockPos& pos, int age);
+    void setFire(const BlockPos& pos, int age, const BlockOwner& owner = BlockOwner(), int attach = -1);
     void removeFire(const BlockPos& pos);
+    bool attachedSurfaceSolid(const BlockPos& pos) const;
     bool fireCanSurvive(const BlockPos& pos) const;
     bool isValidFireLocation(const BlockPos& pos) const;
     int getFireOdds(const BlockPos& pos) const;
-    void tryCatchFire(const BlockPos& pos, int chance, int age);
+    void tryCatchFire(const BlockPos& pos, int chance, int age, const BlockOwner& fireOwner);
     void fireTick(const BlockPos& pos);
 
     // rails
@@ -396,7 +403,12 @@ private:
     std::unordered_map<BlockPos, float, BlockPosHash> damage_;
     std::vector<std::pair<BlockPos, float>> damageChanges_;
     std::unordered_set<BlockPos, BlockPosHash> plates_;
-    std::unordered_map<BlockPos, int, BlockPosHash> fire_;  // cell -> FireBlock.AGE
+    struct FireCell {
+        int age = 0;  // FireBlock.AGE
+        BlockOwner owner;
+        int attach = -1;
+    };
+    std::unordered_map<BlockPos, FireCell, BlockPosHash> fire_;
     std::vector<FireChange> fireChanges_;
     std::priority_queue<ScheduledTick, std::vector<ScheduledTick>, std::greater<ScheduledTick>> ticks_;
     std::unordered_set<TickKey, TickKeyHash> scheduled_;

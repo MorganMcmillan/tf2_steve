@@ -106,6 +106,11 @@ ICONS_SPRITES = [
     ("hud/heart/half_blinking", 79, 0, 9, 9),
     ("hud/heart/absorbing_full", 160, 0, 9, 9),
     ("hud/heart/absorbing_half", 169, 0, 9, 9),
+    ("hud/crosshair_attack_indicator_background", 36, 94, 16, 4),
+    ("hud/crosshair_attack_indicator_progress", 52, 94, 16, 4),
+    ("hud/crosshair_attack_indicator_full", 68, 94, 16, 16),
+    ("hud/experience_bar_background", 0, 64, 182, 5),
+    ("hud/experience_bar_progress", 0, 69, 182, 5),
 ]
 WIDGETS_SPRITES = [
     ("hud/hotbar", 0, 0, 182, 22),
@@ -644,6 +649,16 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
                        f'\t\t\t"animatedtextureframerate" "{fps:g}"\n\t\t}}\n\t}}')
         write_vmt(out / "materials/steve/blocks" / f"{name}.vmt", "UnlitGeneric", params, proxies)
         manifest["files"].append(f"materials/steve/blocks/{name}.vtf")
+        if name in ("fire_0", "fire_1"):
+            # Flint and steel's fire in each team's colours (tools/recolor_team_assets.py).
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import recolor_team_assets as team
+            for team_name, mapper in (("red", team.fire_red), ("blu", team.fire_blu)):
+                tinted = [team.recolor(f.convert("RGBA"), mapper) for f in frames]
+                write_vtf(out / "materials/steve/blocks" / f"{name}_{team_name}.vtf", tinted)
+                write_vmt(out / "materials/steve/blocks" / f"{name}_{team_name}.vmt", "UnlitGeneric",
+                          {**params, "$basetexture": f"steve/blocks/{name}_{team_name}"}, proxies)
+                manifest["files"].append(f"materials/steve/blocks/{name}_{team_name}.vtf")
         log(f"  {name:<18} {img.width}x{img.height}" + (f", {len(frames)} frames" if len(frames) > 1 else ""))
 
     # HUD item icons: vgui materials over the block textures (and the minecart item).
@@ -659,7 +674,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         ("bow_pulling_2", ["bow_pulling_2"], False),
         ("crossbow_pulling_0", ["crossbow_pulling_0"], False), ("crossbow_pulling_1", ["crossbow_pulling_1"], False),
         ("crossbow_pulling_2", ["crossbow_pulling_2"], False), ("crossbow_arrow", ["crossbow_arrow"], False),
-        ("ender_pearl", ["ender_pearl"], True),
+        ("ender_pearl", ["ender_pearl"], True), ("lead", ["lead"], True),
         # Weapons Steve's mobs hold (mobs.h): the wither skeleton's sword and the vindicator's axe.
         ("stone_sword", ["stone_sword"], False), ("iron_axe", ["iron_axe"], False),
     )
@@ -889,13 +904,45 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         })
         manifest["files"].append(f"materials/vgui/steve/{sheet}.vtf")
         log(f"  {sheet:<18} 256x256 HUD sheet")
+    # Minecraft's font (font/ascii.png, 16x16 cells) and each glyph's advance, as TextureGlyphProvider
+    # computes it: the rightmost column with any alpha, + 1; a space advances 4 (Font.SPACE_INFO).
+    font = read_png(jar, "textures/font/ascii.png")
+    if font is None:
+        missing.append("font/ascii")
+    else:
+        font = font.convert("RGBA")
+        cw, ch = font.width // 16, font.height // 16
+        advances = []
+        for c in range(256):
+            x0, y0 = (c % 16) * cw, (c // 16) * ch
+            w = 0
+            for x in range(cw - 1, -1, -1):
+                if any(font.getpixel((x0 + x, y0 + y))[3] for y in range(ch)):
+                    w = x + 1
+                    break
+            advances.append(4 if c == 32 else round(w * 8 / cw) + 1)
+        # The HUD draws exact 8x8 cells, so space them 16 apart on a 256x256 sheet: a transparent gutter
+        # keeps point sampling from picking up the neighbouring glyph at a cell's edge.
+        spaced = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+        for c in range(256):
+            spaced.paste(font.crop(((c % 16) * cw, (c // 16) * ch, (c % 16 + 1) * cw, (c // 16 + 1) * ch)).resize((8, 8), Image.NEAREST),
+                         ((c % 16) * 16, (c // 16) * 16))
+        write_vtf(out / "materials/vgui/steve/font_ascii.vtf", [spaced], clamp=True)
+        write_vmt(out / "materials/vgui/steve/font_ascii.vmt", "UnlitGeneric", {
+            "$basetexture": "vgui/steve/font_ascii", "$translucent": "1", "$vertexcolor": "1",
+            "$vertexalpha": "1", "$ignorez": "1", "$nocull": "1",
+        })
+        widths_path = out / "scripts/steve_font_widths.txt"
+        widths_path.write_text(" ".join(map(str, advances)) + chr(10), encoding="utf-8")
+        manifest["files"] += ["materials/vgui/steve/font_ascii.vtf", "scripts/steve_font_widths.txt"]
+        log(f"  font               {font.width}x{font.height} ascii.png and glyph widths")
     # Steve's class icons: an isometric render of his skin facing down-left (tools/render_steve_iso.py).
     # BLU uses the stock skin and RED the recoloured one (tools/recolor_team_assets.py). The scoreboard
     # icon is a diamond pickaxe.
     skin = read_png(jar, "textures/entity/steve.png")
     if skin is not None:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
-        from render_steve_iso import render_iso, fit
+        from render_steve_iso import render_iso, fit, top_crop
         from recolor_team_assets import recolor, steve_red
         skin = skin.convert("RGBA")
         renders = {"blu": render_iso(skin, 8), "red": render_iso(recolor(skin, steve_red), 8)}
@@ -916,6 +963,11 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             if team == "blu":
                 write_icon("vgui/class_sel_sm_steve_inactive", tint(sel))
             write_icon(f"vgui/class_hud_steve_{team}", fit(render, (128, 128), fill=0.95))
+            # Top-bar / spectator player panels: head and shoulders filling the frame like class_portraits/scout;
+            # the panel paints the team background behind it, so keep this transparent. _d is the dead tint.
+            bust = fit(top_crop(render), (128, 128), fill=1.0)
+            write_icon(f"vgui/class_portraits/steve_{team}", bust)
+            write_icon(f"vgui/class_portraits/steve_{team}_d", tint(bust))
             # Scoreboard / top-bar icons: 64x64 stock and 128x128 alt, alive and dead. RED is the "_red" set.
             suffix = "" if team == "blu" else "_red"
             top = read_png(jar, "textures/item/diamond_pickaxe.png").convert("RGBA")  # Steve's scoreboard icon

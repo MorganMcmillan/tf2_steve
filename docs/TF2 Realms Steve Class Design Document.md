@@ -43,11 +43,11 @@ The stock kit stays simple (sword, bow, build tools); the more complex weapons s
 | Build tools | Wool, minecart rails | Defense and map control | Cost metal; see Build system. |
 | Utility | Flint and steel | Lights TNT and fire | Free to use; replaces the pressure plate. See Build system. |
 
-The hotbar parallels the Engineer's slots: 1 ranged, 2 melee, 3 TNT (or fishing rod), 4 wool, 5 flint and steel, 6 rails, 7 up-rails, 8 down-rails. Aimed at a rail while not crouching, any rail item extends that run past its end; plain rails keep it level, while up-rails and down-rails place the next rail one block higher or lower so the track slopes. All three cost the same metal.
+The hotbar parallels the Engineer's slots: 1 ranged, 2 melee, 3 TNT (or fishing rod), 4 flint and steel, 5 wool, 6 rails, 7 up-rails, 8 down-rails. Aimed at a rail while not crouching, any rail item extends that run past its end; plain rails keep it level, while up-rails and down-rails place the next rail one block higher or lower so the track slopes. All three cost the same metal.
 
 Cut for now: the trident, which overlaps with Huntsman-style projectiles and adds complexity.
 
-Flint and steel replaces the pressure plate in hotbar slot 5, because a plate was too hard to use to ignite TNT. Right-click lights the TNT you aim at, or puts fire on the face of the block you aim at, which can burn wool. It costs no metal. Any Steve fire should burn for less time than Pyro's.
+Flint and steel replaces the pressure plate in hotbar slot 4, next to TNT in slot 3, because a plate was too hard to use to ignite TNT. Right-click lights the TNT you aim at, or puts fire on the face of the block you aim at, which can burn wool. It costs no metal. Any Steve fire should burn for less time than Pyro's.
 
 ## Build system
 
