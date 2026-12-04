@@ -144,7 +144,8 @@ struct BowBrain {
     };
     // One tick with a target `distSqr` away (to its feet: distanceToSqr(x, minY, z)), seen or not.
     // rollA and rollB are random.nextFloat() for the strafing changes.
-    Result tick(double distSqr, bool canSee, float rollA, float rollB);
+    // attackInterval: ticks between a shot and the next draw.
+    Result tick(double distSqr, bool canSee, float rollA, float rollB, int attackInterval = kAttackInterval);
     // The goal stops (no target): put the bow down.
     void stop();
 };
@@ -172,7 +173,8 @@ struct CreeperBrain {
         bool explode = false;  // explodeCreeper
     };
     // CreeperEntity.tick, then the goal. distSqr is to the target's position (distanceToSqr(entity)).
-    Result tick(bool hasTarget, double distSqr, bool canSee);
+    // speed: fuse ticks per game tick (1 = vanilla).
+    Result tick(bool hasTarget, double distSqr, bool canSee, int speed = 1);
     // getSwelling: 0..1 (and a little over) through the fuse, between ticks.
     float swellingAt(float partialTick) const;
 };
@@ -194,7 +196,8 @@ struct GhastAttack {
         bool shoot = false;  // GHAST_SHOOT and the fireball
     };
     // One tick with a target (distSqr between their positions) or without (the goal stops).
-    Result tick(bool hasTarget, double distSqr, bool canSee);
+    // rate: charge ticks per game tick (1 = vanilla).
+    Result tick(bool hasTarget, double distSqr, bool canSee, int rate = 1);
 };
 // RandomFlyGoal + MoveHelperController: it picks a spot within 16 blocks on each axis whenever it has none,
 // is there (within 1 block) or is over 60 blocks off, and every 2-6 ticks pushes 0.1 blocks/tick toward it,

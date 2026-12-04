@@ -1270,6 +1270,11 @@ static void testSkeletonCreeperVindicator() {
         if (r.shoot) { CHECK(std::fabs(r.power - 1.0f) < 1e-6f); shots[n++] = t; }
     }
     CHECK(shots[0] == 7 && shots[1] == 27 && shots[2] == 47);
+    BowBrain quickBow;  // a 6-tick interval: shots 13 ticks apart
+    int qs[2] = {-1, -1}, qi = 0;
+    for (int t = 0; t < 100 && qi < 2; ++t)
+        if (quickBow.tick(64.0, true, 0.9f, 0.9f, 6).shoot) qs[qi++] = t;
+    CHECK(qs[0] == 7 && qs[1] == 20);
     // Within 15 blocks and seen for 20 ticks, it stops and strafes instead of walking in.
     CHECK(strafed);
     BowBrain far;
@@ -1298,6 +1303,11 @@ static void testSkeletonCreeperVindicator() {
         if (t == 5) CHECK(creeper.swelling);
     }
     CHECK(primedAt == 1 && boomAt == 30);
+    CreeperBrain fast;
+    int fastBoom = -1;
+    for (int t = 0; t < 60 && fastBoom < 0; ++t)
+        if (fast.tick(true, 4.0, true, 2).explode) fastBoom = t;
+    CHECK(fastBoom == 15);
     // The target backs off past 7 blocks: the fuse runs back down to 0.
     CreeperBrain fizzle;
     for (int t = 0; t < 11; ++t) fizzle.tick(true, 4.0, true);
@@ -1353,6 +1363,11 @@ static void testGhastWither() {
         if (attack.charging()) chargingSeen = true;
     }
     CHECK(warnAt == 10 && shots[0] == 20 && shots[1] == 80 && chargingSeen);
+    GhastAttack quick;
+    int quickShots[2] = {-1, -1}, qn = 0;
+    for (int t = 1; t <= 90 && qn < 2; ++t)
+        if (quick.tick(true, 100.0, true, 2).shoot) quickShots[qn++] = t;
+    CHECK(quickShots[0] == 10 && quickShots[1] == 40);  // doubled rate: every 30 ticks
     GhastAttack far;
     CHECK(!far.tick(true, 70.0 * 70.0, true).shoot && far.chargeTime == 0);
 

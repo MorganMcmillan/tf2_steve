@@ -564,7 +564,7 @@ float mobBowPowerForTime(int ticksDrawn) {
 }
 static_assert(BowBrain::kDrawTicks * kMobBowDrawSpeedMultiplier >= 20.0f, "a skeleton's draw must reach full power");
 
-BowBrain::Result BowBrain::tick(double distSqr, bool canSee, float rollA, float rollB) {
+BowBrain::Result BowBrain::tick(double distSqr, bool canSee, float rollA, float rollB, int attackInterval) {
     Result r;
     // LivingEntity.updatingUsingItem runs before the goals: one more tick of the draw.
     if (useTicks >= 0) ++useTicks;
@@ -599,7 +599,7 @@ BowBrain::Result BowBrain::tick(double distSqr, bool canSee, float rollA, float 
             r.shoot = true;
             r.power = mobBowPowerForTime(useTicks);
             useTicks = -1;
-            attackTime = kAttackInterval;
+            attackTime = attackInterval;
         }
     } else if (--attackTime <= 0 && seeTime >= -60) {
         useTicks = 0;  // startUsingItem
@@ -634,7 +634,7 @@ double skeletonArrowBaseDamage(float power, JavaRandom& random) {
     return power * 2.0 + random.nextGaussian() * 0.25 + 2 * 0.11;
 }
 
-CreeperBrain::Result CreeperBrain::tick(bool hasTarget, double distSqr, bool canSee) {
+CreeperBrain::Result CreeperBrain::tick(bool hasTarget, double distSqr, bool canSee, int speed) {
     Result r;
     // CreeperEntity.tick: the fuse moves by the direction the goal set last tick.
     oldSwell = swell;
@@ -648,7 +648,7 @@ CreeperBrain::Result CreeperBrain::tick(bool hasTarget, double distSqr, bool can
     }
     // CreeperSwellGoal: runs while the fuse is going up or a target is within 3 blocks.
     swelling = swellDir > 0 || (hasTarget && distSqr < 9.0);
-    if (swelling) swellDir = (!hasTarget || distSqr > 49.0 || !canSee) ? -1 : 1;
+    if (swelling) swellDir = (!hasTarget || distSqr > 49.0 || !canSee) ? -speed : speed;
     return r;
 }
 
@@ -676,16 +676,17 @@ float mobWhiteOverlay(MobType type, const MobPose& pose) {
     return type == MobType::Creeper && pose.deathTicks < 0.0f ? creeperFlashAlpha(pose.swelling) : 0.0f;
 }
 
-GhastAttack::Result GhastAttack::tick(bool hasTarget, double distSqr, bool canSee) {
+GhastAttack::Result GhastAttack::tick(bool hasTarget, double distSqr, bool canSee, int rate) {
     Result r;
     if (!hasTarget) {
         chargeTime = 0;  // start() resets it when the goal next runs
         return r;
     }
     if (distSqr < 4096.0 && canSee) {
-        ++chargeTime;
-        if (chargeTime == 10) r.warn = true;
-        if (chargeTime == 20) {
+        const int before = chargeTime;
+        chargeTime += rate;  // crossing checks: with rate > 1 the charge can skip 10/20
+        if (before < 10 && chargeTime >= 10) r.warn = true;
+        if (before < 20 && chargeTime >= 20) {
             r.shoot = true;
             chargeTime = -40;
         }
