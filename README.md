@@ -4,22 +4,26 @@ A Team Fortress 2 mod that adds a tenth class, the **Crafter** (internally `Stev
 
 The mod runs on a fork of the Source SDK 2013 and uses TF2's own weapons, damage, teams and game modes. Block, rail, fire, explosion and mob rules are ported from Minecraft 1.14.4.
 
+## Installing
+
+Download `tf2_steve.zip` from Releases, extract it into `<Steam>/steamapps/sourcemods`, and restart Steam. You should see "Team Fortress 2 + Steve" in your Steam Library.
+
 ## What the Crafter does
 
-**Metal is the only resource.** Every class already carries it, so the Crafter spends it on blocks and gets it back from Dispensers and ammo packs. Item counts and the HUD follow Minecraft's hotbar, and overheal shows as golden hearts.
+The Crafter can spend metal to place blocks in the world. These can be used to block enemies or assist teammates.
 
 ### Building
 - **Wool** is cheap cover. It stops bullets and sentry fire, and it is damaged by almost anything. Enemy Pyros can set it on fire, and a friendly Pyro's airblast puts the fire out.
-- **Rails and minecarts** are transport for the whole team. Right-click a rail to ride it, and riders can keep shooting. Up-rails and down-rails make tracks that climb.
-- **TNT** is placed for metal and lit with **flint and steel** (free). Explosions and fire set it off too, so lines of TNT chain, and blasts throw lit TNT and minecarts around, which makes TNT cannons possible.
+- **Rails and minecarts** are transport for the whole team. Right-click a rail to ride it, and riders can keep shooting. Placing rails is simplified so you can quickly set up infrastructure.
+- **TNT** is placed for metal and lit with **flint and steel** (free). Explosions and fire set it off too, so lines of TNT chain, and blasts throw lit TNT and minecarts around, which makes TNT cannons possible. You can also use flint and steel to light the ground, creating traps.
 - Blocks can't be placed inside players, in no-build zones, or in respawn rooms. The attacking team can't build during setup.
 - Left click breaks blocks. All damage to blocks is shared, so enemies and friendly fire can tear structures down faster than the Crafter can rebuild them. That is the class's intended weakness.
 
 ### Weapons
-- **Bow** (stock): hold to draw. A full draw is a crit arrow. Alternate **Multishot Crossbow**: three crit arrows in a spread.
+- **Bow** (stock): hold to draw. A full draw is a mini-crit arrow. Alternate **Multishot Crossbow**: three mini-crit arrows in a spread, but slower to fire.
 - **Iron Sword**: swings scale with their cooldown, and hits while airborne are crits.
 - **Ender Pearl**: teleport to where it lands, for a little health.
-- **Ghast Fireball**: a fireball that accelerates. Pyros can reflect it.
+- **Ghast Fireball**: a fireball that accelerates. Airblast can reflect it.
 
 ### Mobs
 The Crafter's secondary slot can hold a **spawn egg**. Right-click the ground to put a mob on your team. Each one hunts the nearest enemy it can see, has its own cooldown, and can be used as often as you like.
@@ -33,12 +37,16 @@ The Crafter's secondary slot can hold a **spawn egg**. Right-click the ground to
 | Vindicator | Fast and strong up close. |
 | Ravager | Heavy bite, and a roar that knocks back everyone near it. |
 | Ghast | Floats overhead and fires explosive fireballs. |
-| **Wither** | Built from soul sand and three skulls. Invulnerable while it grows for 11 seconds, then bursts out with a huge explosion and hunts enemies from above. Meant to work like an Ubercharge, to break stalemates. |
+| **Wither** | Your equivalent of an Ubercharge. Invulnerable while it grows for 11 seconds, then bursts out with a huge explosion and hunts enemies from above. |
 
 Cooldowns and numbers are ConVars (`steve_egg_cooldown_*`, `steve_pearl_damage`, `steve_mob_creeper_fuse_speed`, and others), so servers can tune them.
 
 ### Skins and name tags
-- **Account skins:** a Crafter whose TF2 name is a Minecraft username is drawn with that account's skin, including its second layer and slim arms, in dyed leather armor in their team's colour. Other Crafters keep the default skin. `steve_skin_name <username>` takes the skin from a different account, and `steve_skin_name default` keeps the original Steve skin. `steve_skin_status` shows what each Crafter is using and why a skin failed to load. Each client fetches skins from Mojang's servers itself and caches them in `minecraft_skins/` for a day. `steve_account_skins 0` turns this off and stops all requests. Nothing is verified: choosing a name is enough to get that account's skin, so it is cosmetic only.
+- **Account skins:** a Crafter whose TF2 name is a Minecraft username is drawn with that account's skin, including its second layer and slim arms. You and other account skins will be wearing dyed leather armor so you can still recognize who's on which team. Everyone else uses Steve's skin. Client settings: `steve_leather_armor_team` and `steve_leather_armor_enemy` choose whose armor you see; `steve_leather_armor 0` turns it off for everyone. 
+
+To use your account's skin, enable developer console (settings > input > advanced settings), open it, and type `steve_skin_name <username>`. You should then see your skin on the title screen.
+
+`steve_skin_status` shows what each Crafter is using and why a skin failed to load. Each client fetches skins from Mojang's servers itself and caches them in `minecraft_skins/` for a day. `steve_account_skins 0` turns this off and stops all requests. Nothing is verified: choosing a name is enough to get that account's skin, so it is cosmetic only.
 - **Name tags:** every Crafter has a Minecraft-style name tag in their team's colour. Unlike Minecraft's, it can't be seen through walls or blocks and crouching doesn't hide it. `steve_nametags 0` turns it off.
 
 ## Repository layout
@@ -71,9 +79,7 @@ ctest --test-dir steve_core/build
 
 ## Minecraft assets are not included
 
-The Crafter's code is ported, but its textures and sounds belong to Mojang and are not in this repository. Run `tools/extract_minecraft_assets.py` against your own copy of Minecraft 1.14.4 Java Edition. It reads the Launcher's local files, or it can download them after checking that your account owns the game. It converts them into the Source formats the mod needs. See the script's header for the options. `tools/recolor_team_assets.py` makes the red team variants.
-
-The design doc notes that the reading of Mojang's mapping licence behind the ported code has not been checked, and should be confirmed before any release.
+The Crafter's code is ported, but its textures and sounds belong to Mojang and are not in this repository. Run `tools/extract_minecraft_assets.py` against your own copy of Minecraft 1.14.4 Java Edition. It reads the Launcher's local files, or it can download them after checking that your account owns the game. It converts them into the Source formats the mod needs. See the script's header for the options. `tools/recolor_team_assets.py` makes each team's variants.
 
 ## Docs
 
