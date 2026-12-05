@@ -37,6 +37,16 @@ Paths are under `source-sdk-2013/src/game/` unless they start with `steve_core/`
 | 24 | Ghasts target enemies near their height; a reflected fireball kills one; only a Pyro airblast reflects | `steve_mob_server.cpp` (ghast), `steve_weapons_server.cpp` (fireball redirect) |
 | 25 | Mobs target the nearest visible enemy | `NearestAttackableTargetGoal` comment in `steve_mob_server.cpp` |
 
+## Class select bullets
+
+The three bullets next to the chalkboard on the class select screen are `ClassTips_10_1` … `ClassTips_10_3` (with `ClassTips_10_Count`) in the same file. They are separate from the respawn tips, and each repeats a claim checked above:
+
+| Bullet | Claim | Same as |
+| --- | --- | --- |
+| 1 | Blocks cost metal; Dispensers and ammo packs refill it | tip 11 |
+| 2 | Right-click a rail to ride; riders keep shooting | tip 1 |
+| 3 | Flint and steel lights TNT; right-clicking the ground with a spawn egg puts a mob on your team | tips 6, 7, 25 and the mob section of the README |
+
 ## What usually goes stale
 
 - ConVar defaults: pearl damage, egg cooldowns, creeper fuse speed, fire burn time, cart speed.

@@ -8,7 +8,7 @@ Minecraft:
   Local install (default): reads the client jar and sound files the Minecraft
   Launcher already downloaded.
 
-      python extract_minecraft_assets.py --out <mod folder>
+      python extract_minecraft_assets.py [--out <mod folder>]   (default: source-sdk-2013/game/mod_tf)
 
   Microsoft account (--download): signs in with the device-code flow, checks
   that the account owns Minecraft (Minecraft Services entitlements), and only
@@ -1003,7 +1003,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             manifest["files"].append(f"materials/{rel}.vtf")
         for team, render in renders.items():
             # Class select (50x100 buttons) and the in-game HUD class image (a 75x75 square panel).
-            sel = fit(render, (64, 128), bottom=True, fill=0.74)  # the stock class art leaves ~25% more margin
+            sel = fit(render, (64, 128), bottom=True, fill=0.68)  # the stock class art leaves ~30% more margin; Engineer-height
             write_icon(f"vgui/class_sel_sm_steve_{team}", sel)
             if team == "blu":
                 write_icon("vgui/class_sel_sm_steve_inactive", tint(sel))
@@ -1127,7 +1127,8 @@ def extract_sounds(source: Source, out: Path, manifest: dict) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", required=True, type=Path, help="folder to write materials/, sound/, scripts/ into")
+    ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parent.parent / "source-sdk-2013/game/mod_tf",
+                    help="folder to write materials/, sound/, scripts/ into (default: the mod folder, source-sdk-2013/game/mod_tf)")
     ap.add_argument("--version", default=DEFAULT_VERSION, help=f"Minecraft version (default {DEFAULT_VERSION})")
     ap.add_argument("--minecraft-dir", type=Path, default=None, help="Minecraft folder (default: the launcher's)")
     ap.add_argument("--jar", type=Path, default=None, help="use this client jar instead of the installed one")
@@ -1135,6 +1136,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--client-id", default=os.environ.get("STEVE_MSA_CLIENT_ID"),
                     help="Azure app id for --download (or STEVE_MSA_CLIENT_ID)")
     ap.add_argument("--cache", type=Path, default=None, help="download cache (default <out>/.minecraft_cache)")
+    ap.add_argument("--tf2-dir", type=Path, default=None, help="Team Fortress 2 folder, for the class menu's wider Defense tab (default: found through Steam)")
     ap.add_argument("--no-sounds", action="store_true", help="textures only")
     args = ap.parse_args(argv)
 
@@ -1154,6 +1156,11 @@ def main(argv: list[str] | None = None) -> int:
         extract_textures(jar, out, manifest)
     if not args.no_sounds:
         extract_sounds(source, out, manifest)
+    # The class select menu's Defense tab, widened for Steve (made from your own TF2 files; see the script).
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from patch_class_menu import patch as widen_defense_tab
+    if widen_defense_tab(out, args.tf2_dir):
+        manifest["files"].append("models/vgui/ui_class01.vvd")
     (out / "steve_assets_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     log(f"Done: {len(manifest['files'])} files in {out}")
     log("These are Mojang's assets for your own use; don't commit or redistribute them.")
