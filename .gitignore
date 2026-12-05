@@ -6,3 +6,6 @@ __pycache__/
 recolor_assets/
 # Third-party decompiler download
 tools/vineflower/
+# Release build output (tools/build_release.ps1)
+dist/
+build/

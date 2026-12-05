@@ -65,7 +65,8 @@ void appendMinecartQuads(const MinecartPose& pose, std::vector<Quad>& out);
 // --- First-person right arm (FirstPersonRenderer.renderArmFirstPerson + PlayerRenderer.renderRightArm) ---
 // Quads in view space, in Minecraft units (blocks): +x right, +y up, -z forward, the eye at the origin.
 // swingProgress is 0..1 through a swing; equipProgress is 0 when fully raised.
-void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::vector<Quad>& out);
+// slim: a 3 pixel wide arm, for "slim" account skins.
+void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::vector<Quad>& out, bool slim = false);
 
 // --- Held item in first person (FirstPersonRenderer.renderItemInFirstPerson + the item's display transform) ---
 // RailUp / RailDown are rails that extend a run one block up or down (placement.h RailSlope).

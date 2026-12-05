@@ -598,7 +598,7 @@ void appendBillboardQuads(const Vec3d& pos, float size, Texture texture, const V
 
 // ------------------------------------------------------------- first person ---
 
-void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::vector<Quad>& out) {
+void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::vector<Quad>& out, bool slim) {
     constexpr float kTexW = 64, kTexH = 64, kScale = 0.0625f;
     // renderArmFirstPerson (right hand, f = 1).
     const float f1 = std::sqrt(swingProgress);
@@ -608,8 +608,8 @@ void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::ve
     const float f5 = std::sin(swingProgress * swingProgress * kPi);
     const float f6 = std::sin(f1 * kPi);
     // The right arm: PlayerModel's box, rotated by nothing (renderRightArm zeroes it) about its pivot.
-    const float x0 = -3, y0 = -2, z0 = -2, x1 = 1, y1 = 10, z1 = 2;
-    const int u = 40, v = 16, w = 4, h = 12, d = 4;
+    const float x0 = slim ? -2.0f : -3.0f, y0 = -2, z0 = -2, x1 = 1, y1 = 10, z1 = 2;
+    const int u = 40, v = 16, w = slim ? 3 : 4, h = 12, d = 4;
     const V3 p[8] = {{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0},
                      {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}};
     struct Poly { int idx[4]; int u0, v0, u1, v1; };

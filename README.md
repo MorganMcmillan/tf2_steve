@@ -38,7 +38,7 @@ The Crafter's secondary slot can hold a **spawn egg**. Right-click the ground to
 Cooldowns and numbers are ConVars (`steve_egg_cooldown_*`, `steve_pearl_damage`, `steve_mob_creeper_fuse_speed`, and others), so servers can tune them.
 
 ### Skins and name tags
-- **Account skins:** a Crafter whose TF2 name is a Minecraft username is drawn with that account's skin, including its second layer and slim arms, in dyed leather armor in their team's colour. Other Crafters keep the default skin. Each client fetches skins from Mojang's servers itself and caches them in `minecraft_skins/` for a day. `steve_account_skins 0` turns this off and stops all requests. Nothing is verified: choosing a name is enough to get that account's skin, so it is cosmetic only.
+- **Account skins:** a Crafter whose TF2 name is a Minecraft username is drawn with that account's skin, including its second layer and slim arms, in dyed leather armor in their team's colour. Other Crafters keep the default skin. `steve_skin_name <username>` takes the skin from a different account, and `steve_skin_name default` keeps the original Steve skin. `steve_skin_status` shows what each Crafter is using and why a skin failed to load. Each client fetches skins from Mojang's servers itself and caches them in `minecraft_skins/` for a day. `steve_account_skins 0` turns this off and stops all requests. Nothing is verified: choosing a name is enough to get that account's skin, so it is cosmetic only.
 - **Name tags:** every Crafter has a Minecraft-style name tag in their team's colour. Unlike Minecraft's, it can't be seen through walls or blocks and crouching doesn't hide it. `steve_nametags 0` turns it off.
 
 ## Repository layout
