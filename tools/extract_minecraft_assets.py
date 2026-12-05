@@ -1081,7 +1081,8 @@ def extract_sounds(source: Source, out: Path, manifest: dict) -> None:
                     wav.parent.mkdir(parents=True, exist_ok=True)
                     # Source wants 16-bit PCM WAV at 44.1 kHz (or 22.05).
                     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(ogg), "-ac", "1",
-                                    "-ar", "44100", "-sample_fmt", "s16", str(wav)], check=True)
+                                    "-ar", "44100", "-sample_fmt", "s16", str(wav)], check=True,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # no console flashing from the windowless importer
                     converted[name] = wav_rel
                     manifest["files"].append(f"sound/{wav_rel}")
                 entries.append((wav_rel, float(s.get("volume", 1.0)), float(s.get("pitch", 1.0))))

@@ -43,7 +43,13 @@ class Status:
         text = f"state {self.state}\nprogress {self.progress:.4f}\nmessage {self.message}\ndetail {self.detail}\n"
         tmp = self.folder / "status.txt.tmp"
         tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, self.folder / "status.txt")  # the game polls this: never leave it half-written
+        for _ in range(20):  # the game polls this: never leave it half-written
+            try:
+                os.replace(tmp, self.folder / "status.txt")
+                return
+            except PermissionError:  # Windows refuses while the game has status.txt open; retry
+                time.sleep(0.02)
+        (self.folder / "status.txt").write_text(text, encoding="utf-8")  # shortcut: not atomic, only if the game never lets go
 
 
 class Tee:
