@@ -77,7 +77,7 @@ The design doc notes that the reading of Mojang's mapping licence behind the por
 
 ## Docs
 
-- [Design document](docs/TF2%20Realms%20Steve%20Class%20Design%20Document.md): role, loadout, balance goals, open questions. Taken from the TF2 Realms Project by Qersojan.
+- [Design document](docs/TF2%20Realms%20Steve%20Class%20Design%20Document.md): role, loadout, balance goals, open questions.
 - [How placement works](docs/How%20Placement%20Works.md): how a block is placed and validated.
 - [Minecraft translation list](docs/Minecraft%20Translation%20List.md): which Java classes each feature is ported from.
 - [Steve's loadout](docs/Steve's%20Loadout.md) and [current issues](docs/current%20issues.md).
