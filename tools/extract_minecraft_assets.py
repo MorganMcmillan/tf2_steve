@@ -1008,8 +1008,11 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             if team == "blu":
                 write_icon("vgui/class_sel_sm_steve_inactive", tint(sel))
             write_icon(f"vgui/class_hud_steve_{team}", fit(render, (128, 128), fill=0.95))
-            # Title screen: the big character art on the right of the main menu (tf_hud_mainmenuoverride.cpp).
-            write_icon(f"vgui/steve/title_steve_{team}", fit(render, (512, 512), fill=0.95))
+            # Title screen: the client renders this skin itself, like an account skin (c_steve_title_skin.cpp).
+            title_skin = out / f"materials/vgui/steve/title_skin_{team}.png"
+            title_skin.parent.mkdir(parents=True, exist_ok=True)
+            (skin if team == "blu" else recolor(skin, steve_red)).save(title_skin)
+            manifest["files"].append(f"materials/vgui/steve/title_skin_{team}.png")
             # Top-bar / spectator player panels: head and shoulders filling the frame like class_portraits/scout;
             # the panel paints the team background behind it, so keep this transparent. _d is the dead tint.
             bust = fit(top_crop(render), (128, 128), fill=1.0)
