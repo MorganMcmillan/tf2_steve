@@ -1090,8 +1090,12 @@ def extract_sounds(source: Source, out: Path, manifest: dict) -> None:
                 continue
             volume = sum(e[1] for e in entries) / len(entries)
             pitch = round(100 * sum(e[2] for e in entries) / len(entries))
-            script.append(f'"Steve.{event}"\n{{\n\t"channel" "CHAN_STATIC"\n\t"volume" "{volume:.2f}"\n'
-                          f'\t"soundlevel" "SNDLVL_80dB"\n\t"pitch" "{pitch}"\n')
+            # The wither's spawn and death sounds are a map-wide warning to the enemy team (steve_mob_server.cpp WitherTick).
+            warn = event in ("entity.wither.spawn", "entity.wither.death")
+            level = "SNDLVL_NONE" if warn else "SNDLVL_80dB"
+            chan = "CHAN_AUTO" if warn else "CHAN_STATIC"  # a static channel may not play map-wide
+            script.append(f'"Steve.{event}"\n{{\n\t"channel" "{chan}"\n\t"volume" "{volume:.2f}"\n'
+                          f'\t"soundlevel" "{level}"\n\t"pitch" "{pitch}"\n')
             if len(entries) == 1:
                 script.append(f'\t"wave" "{entries[0][0]}"\n}}\n\n')
             else:
