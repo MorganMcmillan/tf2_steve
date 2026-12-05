@@ -1,0 +1,16 @@
+tf2_steve dedicated server
+==========================
+
+Release zip:  tf2_steve_server-v<version>.zip   (server.dll and the server-side game files; no client, no importer)
+
+Needs on the server machine, from SteamCMD:
+  - Source SDK Base 2013 Multiplayer Dedicated Server   (app 244310)
+  - Team Fortress 2 Dedicated Server                    (app 232250)
+The mod's gameinfo.txt mounts both (appid 440 and 243750), so each must be installed and up to date.
+
+Installing: extract the zip's tf2_steve folder next to the SDK dedicated server's srcds.exe, then start it with
+    srcds.exe -game tf2_steve +maxplayers 24 +map koth_highpass
+Players need the full tf2_steve release (tf2_steve-v<version>.zip) at the same version to join.
+
+Not included: Mojang's art and sounds. The server therefore has no scripts/game_sounds_steve.txt and plays none
+of the Crafter's block, mob and weapon sounds; everything else is unaffected.

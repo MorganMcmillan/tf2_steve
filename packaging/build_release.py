@@ -36,6 +36,8 @@ EXCLUDE = [
 KEEP = ["*.log", "*.dmp", "*.tmp", "*.cache", "custom/*", "minecraft_import/*", "minecraft_skins/*", "cfg/config.cfg",
         "cfg/user.scr"]
 DLLS = ["client.dll", "server.dll"]
+# The dedicated server zip: what the server reads from mod_tf (everything else is client art and UI).
+SERVER_FILES = ["gameinfo.txt", "steam.inf", "cfg/*", "scripts/*", "maps/*"]
 
 
 def tracked_files() -> list[str]:
@@ -95,6 +97,15 @@ def main() -> int:
             if p.is_file():
                 z.write(p, f"{NAME}/{p.relative_to(stage).as_posix()}")
     print(f"{zpath}: {len(lines) - 2 - len(KEEP)} files, {zpath.stat().st_size / 1e6:.1f} MB")
+
+    spath = args.out / f"{NAME}_server-v{args.version}.zip"
+    with zipfile.ZipFile(spath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for rel in files:
+            if any(fnmatch.fnmatch(rel, p) for p in SERVER_FILES):
+                z.write(stage / rel, f"{NAME}/{rel}")
+        z.write(stage / "bin" / "x64" / "server.dll", f"{NAME}/bin/x64/server.dll")
+        z.write(ROOT / "packaging" / "SERVER.txt", f"{NAME}/SERVER.txt")
+    print(f"{spath}: {spath.stat().st_size / 1e6:.1f} MB")
     return 0
 
 
