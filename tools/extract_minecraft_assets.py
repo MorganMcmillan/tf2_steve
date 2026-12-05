@@ -31,7 +31,9 @@ Output (inside --out, ready to merge into a Source mod folder):
 
 The default version is 1.14.4, the version the code was ported from. Other
 versions work too: 1.12 (legacy texture names), 1.13-1.20.1 (sheet HUD) and
-1.20.2+ (sprite HUD, re-assembled into the 1.14 sheet layout).
+1.20.2+ (sprite HUD, re-assembled into the 1.14 sheet layout). 1.21.5+ has a
+finished texture for every spawn egg, including the Wither's; older versions get tinted eggs and a soul sand
+and skulls icon for the Wither.
 
 Requires Python 3.8+ and Pillow. Sounds need ffmpeg on PATH (or --no-sounds).
 """
@@ -201,6 +203,9 @@ MOBS = [
     ("vindicator", "textures/entity/illager/vindicator.png", 9804699, 2580065),
     ("ghast", "textures/entity/ghast/ghast.png", 16382457, 12369084),
 ]
+# Leather armour dye colours (DyeColor.RED and BLUE getColorValue), for the teams.
+DYE_RED, DYE_BLUE = 11546150, 3949738
+
 # Other mob textures, each in both teams' colours: the ghast's charging face and the wither, which is summoned
 # rather than hatched. (name, texture, additive): the wither's shield is drawn additively at half brightness
 # (WitherAuraLayer), so it's stored at half brightness.
@@ -740,11 +745,16 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
                 write_vmt(out / "materials" / f"{rel}.vmt", "UnlitGeneric", {
                     "$basetexture": rel, "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
                 manifest["files"].append(f"materials/{rel}.vtf")
-        if egg_base is None or egg_overlay is None:
+        # 1.21.5+ ships one finished texture per egg; older versions tint the shared template.
+        egg = read_png(jar, f"textures/item/{mob}_spawn_egg.png")
+        if egg is not None:
+            egg = egg.convert("RGBA")
+        elif egg_base is None or egg_overlay is None:
             missing.append(f"{mob}_spawn_egg")
             continue
-        egg = tint_rgb(egg_base, color1)
-        egg.alpha_composite(tint_rgb(egg_overlay, color2))
+        else:
+            egg = tint_rgb(egg_base, color1)
+            egg.alpha_composite(tint_rgb(egg_overlay, color2))
         icon = f"{mob}_spawn_egg"
         sprite_imgs[icon] = egg
         write_vtf(out / "materials/steve/items" / f"{icon}.vtf", [egg])
@@ -755,6 +765,26 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             "$ignorez": "1", "$nocull": "1"})
         manifest["files"].append(f"materials/steve/items/{icon}.vtf")
         team_sprites.append((icon, egg))  # gets a sprite mask for the 3D held item
+    # Leather armour for players with their own skin (BipedArmorLayer): layer 1 is the helmet, chestplate and
+    # boots, layer 2 the leggings. The base is dyed by multiplying it with the dye's colour, the overlay (the
+    # undyed seams and buttons) is drawn untinted. Teams are red and blue dye. 1.21.2+ moved the textures.
+    for layer, candidates in ((1, ("textures/models/armor/leather_layer_1", "textures/entity/equipment/humanoid/leather")),
+                              (2, ("textures/models/armor/leather_layer_2", "textures/entity/equipment/humanoid_leggings/leather"))):
+        base = overlay = None
+        for cand in candidates:
+            base = base or read_png(jar, cand + ".png")
+            overlay = overlay or read_png(jar, cand + "_overlay.png")
+        if base is None:
+            missing.append(f"leather_armor_layer_{layer}")
+            continue
+        variants = [(f"leather_{layer}_red", tint_rgb(base, DYE_RED)), (f"leather_{layer}_blu", tint_rgb(base, DYE_BLUE))]
+        if overlay is not None:
+            variants.append((f"leather_{layer}_overlay", overlay.convert("RGBA")))
+        for name, img in variants:
+            write_vtf(out / "materials/steve/armor" / f"{name}.vtf", [img])
+            write_vmt(out / "materials/steve/armor" / f"{name}.vmt", "UnlitGeneric", {
+                "$basetexture": f"steve/armor/{name}", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
+            manifest["files"].append(f"materials/steve/armor/{name}.vtf")
     if cart_item is not None:
         write_vmt(out / "materials/steve/items/minecart.vmt", "UnlitGeneric", {
             "$basetexture": "steve/items/minecart", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
@@ -804,20 +834,26 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             params.update({"$additive": "1", "$translucent": "1"} if additive else {"$alphatest": "1"})
             write_vmt(out / "materials" / f"{rel}.vmt", "UnlitGeneric", params)
             manifest["files"].append(f"materials/{rel}.vtf")
-    # The wither's "item": the T of soul sand with three wither skeleton skulls on top that summons it, as
-    # Minecraft draws blocks in the inventory. The skulls are SkullModel's 8x8x8 head (the wither skeleton
-    # texture's head, face toward the viewer's left).
-    soul_sand = read_png(jar, "textures/block/soul_sand.png")
-    skull_tex = read_png(jar, "textures/entity/skeleton/wither_skeleton.png")
-    if soul_sand is None or skull_tex is None:
-        missing.append("wither_summon")
+    # The Wither's spawn egg: 1.21.5+ has a texture for it. Older versions don't, so the item falls back to the
+    # T of soul sand with three wither skeleton skulls on top that summons it, as Minecraft draws blocks in the
+    # inventory. The skulls are SkullModel's 8x8x8 head (the wither skeleton texture's head, face toward the
+    # viewer's left). The files keep the name wither_summon either way.
+    summon = summon_large = read_png(jar, "textures/item/wither_spawn_egg.png")
+    if summon is not None:
+        summon = summon_large = summon.convert("RGBA")
     else:
-        skull_tex = skull_tex.convert("RGBA")
-        skull_top, skull_face, skull_side = skull_tex.crop((8, 0, 16, 8)), skull_tex.crop((8, 8, 16, 16)), skull_tex.crop((0, 8, 8, 16))
-        cubes = [(0, 0, 0, 1, soul_sand, soul_sand, soul_sand)]
-        cubes += [(x, 1, 0, 1, soul_sand, soul_sand, soul_sand) for x in (-1, 0, 1)]
-        cubes += [(x + 0.25, 2, 0.25, 0.5, skull_top, skull_face, skull_side) for x in (-1, 0, 1)]
-        summon = iso_scene(cubes, 64)
+        soul_sand = read_png(jar, "textures/block/soul_sand.png")
+        skull_tex = read_png(jar, "textures/entity/skeleton/wither_skeleton.png")
+        if soul_sand is None or skull_tex is None:
+            missing.append("wither_spawn_egg")
+        else:
+            skull_tex = skull_tex.convert("RGBA")
+            skull_top, skull_face, skull_side = skull_tex.crop((8, 0, 16, 8)), skull_tex.crop((8, 8, 16, 16)), skull_tex.crop((0, 8, 8, 16))
+            cubes = [(0, 0, 0, 1, soul_sand, soul_sand, soul_sand)]
+            cubes += [(x, 1, 0, 1, soul_sand, soul_sand, soul_sand) for x in (-1, 0, 1)]
+            cubes += [(x + 0.25, 2, 0.25, 0.5, skull_top, skull_face, skull_side) for x in (-1, 0, 1)]
+            summon, summon_large = iso_scene(cubes, 64), iso_scene(cubes, 512)
+    if summon is not None:
         sprite_imgs["wither_summon"] = summon
         write_vtf(out / "materials/steve/items/wither_summon.vtf", [summon])
         write_vmt(out / "materials/steve/items/wither_summon.vmt", "UnlitGeneric", {
@@ -827,7 +863,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             "$ignorez": "1", "$nocull": "1"})
         manifest["files"].append("materials/steve/items/wither_summon.vtf")
         team_sprites.append(("wither_summon", summon))  # the 3D held item's mask
-        iso_icons["wither_summon_large"] = iso_scene(cubes, 512)
+        iso_icons["wither_summon_large"] = summon_large
     for icon, base in [("rail", "steve/blocks/rail"), ("minecart", "steve/items/minecart")]:
         if icon == "minecart" and cart_item is None:
             continue
@@ -1000,7 +1036,8 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
 
 def extract_sounds(source: Source, out: Path, manifest: dict) -> None:
     log("Sounds:")
-    ffmpeg = shutil.which("ffmpeg")
+    # STEVE_FFMPEG: the importer exe's bundled ffmpeg, so players don't need one on PATH.
+    ffmpeg = os.environ.get("STEVE_FFMPEG") or shutil.which("ffmpeg")
     if not ffmpeg:
         log("  ffmpeg not found on PATH; skipping sounds (install ffmpeg or pass --no-sounds)")
         return

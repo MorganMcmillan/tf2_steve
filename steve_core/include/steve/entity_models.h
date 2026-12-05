@@ -109,7 +109,7 @@ inline Texture fireChargeTexture(DyeColor teamColor) {
     return teamColor == DyeColor::Blue ? Texture::ItemFireChargeBlu : Texture::ItemFireChargeRed;
 }
 
-// --- Player (PlayerRenderer + PlayerModel / BipedModel, classic 4px arms) ---
+// --- Player (PlayerRenderer + PlayerModel / BipedModel, classic or slim arms) ---
 struct PlayerPose {
     Vec3d position;        // feet, grid space
     float bodyYaw;         // degrees, Minecraft yaw (0 = south, +Z)
@@ -126,8 +126,13 @@ struct PlayerPose {
     bool holdsItem = false;
     HeldItem heldItem = HeldItem::Sword;
     DyeColor teamColor = DyeColor::Red;
+    // A player's own skin (see Texture::Steve, which the client points at it): its slim (Alex) 3px arms, its
+    // second layer (hat, jacket, sleeves, pants) and the leather armour dyed in teamColor that marks the team.
+    bool slimArms = false;
+    bool skinOverlay = false;
+    bool leatherArmor = false;
 };
-// The six body cuboids (the skin's second layer is not drawn), posed like
+// The six body cuboids, plus the second skin layer and the leather armour if asked, posed like
 // BipedModel.setRotationAngles and placed like LivingRenderer.render.
 void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out);
 

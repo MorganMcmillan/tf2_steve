@@ -3,6 +3,7 @@
 #include <cmath>
 #include <map>
 #include <string>
+#include <utility>
 
 #include "steve/weapons.h"
 #include "steve/world.h"
@@ -319,11 +320,48 @@ const PlayerPart kPlayerParts[6] = {
     {0, 16, -2, 0, -2, 4, 12, 4, -1.9f, 12, 0},
     {16, 48, -2, 0, -2, 4, 12, 4, 1.9f, 12, 0},
 };
+// The slim model's (Alex) arms: 3px wide, pivots half a pixel lower. Right arm, left arm.
+const PlayerPart kSlimArms[2] = {
+    {40, 16, -2, -2, -2, 3, 12, 4, -5, 2.5f, 0},
+    {32, 48, -1, -2, -2, 3, 12, 4, 5, 2.5f, 0},
+};
+
+// The skin's second layer (PlayerModel.hat from BipedModel, jacket, sleeves, pants): the same poses as
+// parts 0, 1, 2, 3, 4, 5, boxes inflated by 0.5 (hat) or 0.25 (the rest). Slim sleeves are 3px wide.
+struct WearPart {
+    int pose;
+    PlayerPart box;
+    float inflate;
+};
+const WearPart kWearParts[6] = {
+    {0, {32, 0, -4, -8, -4, 8, 8, 8, 0, 0, 0}, 0.5f},
+    {1, {16, 32, -4, 0, -2, 8, 12, 4, 0, 0, 0}, 0.25f},
+    {2, {40, 32, -3, -2, -2, 4, 12, 4, -5, 2, 0}, 0.25f},
+    {3, {48, 48, -1, -2, -2, 4, 12, 4, 5, 2, 0}, 0.25f},
+    {4, {0, 32, -2, 0, -2, 4, 12, 4, -1.9f, 12, 0}, 0.25f},
+    {5, {0, 48, -2, 0, -2, 4, 12, 4, 1.9f, 12, 0}, 0.25f},
+};
+const PlayerPart kSlimSleeves[2] = {
+    {40, 32, -2, -2, -2, 3, 12, 4, -5, 2.5f, 0},
+    {48, 48, -1, -2, -2, 3, 12, 4, 5, 2.5f, 0},
+};
+
+// BipedModel (64x32 armour texture): head, body, right arm, left arm, right leg, left leg. The left arm and
+// leg reuse the right ones' texture mirrored. BipedArmorLayer draws the 1.0 model with layer 1 (helmet,
+// chestplate, boots: every part) and the 0.5 model with layer 2 (leggings: body and legs).
+const PlayerPart kArmorParts[6] = {
+    {0, 0, -4, -8, -4, 8, 8, 8, 0, 0, 0},
+    {16, 16, -4, 0, -2, 8, 12, 4, 0, 0, 0},
+    {40, 16, -3, -2, -2, 4, 12, 4, -5, 2, 0},
+    {40, 16, -1, -2, -2, 4, 12, 4, 5, 2, 0},
+    {0, 16, -2, 0, -2, 4, 12, 4, -1.9f, 12, 0},
+    {0, 16, -2, 0, -2, 4, 12, 4, 1.9f, 12, 0},
+};
 
 }  // namespace
 
 void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
-    constexpr float kTexW = 64, kTexH = 64, kScale = 0.0625f;
+    constexpr float kScale = 0.0625f;
     // BipedModel.setRotationAngles.
     const float swing = pose.limbSwing * 0.6662f, amount = pose.limbSwingAmount;
     float xRot[6] = {pose.headPitch * kDegToRad, 0.0f,
@@ -343,12 +381,14 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
     xRot[2] += bob;
     xRot[3] -= bob;
 
-    // Rotation points (head, body, right arm, left arm, right leg, left leg).
-    float pivotY[6], pivotZ[6];
+    // Rotation points (head, body, right arm, left arm, right leg, left leg). The armour is a BipedModel, so
+    // its arms stay at the classic height even when the skin's slim arms sit half a pixel lower.
+    float pivotY[6], armorPivotY[6], pivotZ[6];
     for (int part = 0; part < 6; ++part) {
-        pivotY[part] = kPlayerParts[part].py;
+        pivotY[part] = armorPivotY[part] = kPlayerParts[part].py;
         pivotZ[part] = kPlayerParts[part].pz;
     }
+    if (pose.slimArms) pivotY[2] = pivotY[3] = 2.5f;
     float yOffset = 0.0f;
     if (pose.sneaking) {
         // BipedModel.setRotationAngles with isSneak, and PlayerRenderer's -0.125 render offset.
@@ -356,10 +396,12 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
         xRot[2] += 0.4f;
         xRot[3] += 0.4f;
         pivotZ[4] = pivotZ[5] = 4.0f;
-        pivotY[4] = pivotY[5] = 12.2f;
-        pivotY[0] = 4.2f;
-        pivotY[1] = 3.2f;
-        pivotY[2] = pivotY[3] = 5.2f;
+        for (float* pivots : {pivotY, armorPivotY}) {
+            pivots[4] = pivots[5] = 12.2f;
+            pivots[0] = 4.2f;
+            pivots[1] = 3.2f;
+            pivots[2] = pivots[3] = 5.2f;
+        }
         yOffset = -0.125f;
     }
 
@@ -386,10 +428,13 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
                   static_cast<float>(pose.position.z) + m.z};
     };
 
-    for (int part = 0; part < 6; ++part) {
-        const PlayerPart& c = kPlayerParts[part];
-        const float x0 = c.x0, y0 = c.y0, z0 = c.z0;
-        const float x1 = x0 + c.w, y1 = y0 + c.h, z1 = z0 + c.d;
+    // ModelBox + RendererModel.render for one cuboid posed like `part`. `inflate` grows the box (the texture
+    // coordinates keep the original size); `mirror` is ModelBox's mirror flag for the left arm and leg.
+    auto emitBox = [&](const PlayerPart& c, int part, const float* pivots, float inflate, bool mirror, Texture texture,
+                       DyeColor color, float texW, float texH) {
+        float x0 = c.x0 - inflate, y0 = c.y0 - inflate, z0 = c.z0 - inflate;
+        float x1 = c.x0 + c.w + inflate, y1 = c.y0 + c.h + inflate, z1 = c.z0 + c.d + inflate;
+        if (mirror) std::swap(x0, x1);
         const V3 p[8] = {{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0},
                          {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}};
         const int u = c.texU, v = c.texV, w = c.w, h = c.h, d = c.d;
@@ -403,8 +448,8 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
             {{4, 5, 6, 7}, u + d + w + d, v + d, u + d + w + d + w, v + d + h},
         };
         for (const Poly& poly : polys) {
-            const float us[4] = {poly.u1 / kTexW, poly.u0 / kTexW, poly.u0 / kTexW, poly.u1 / kTexW};
-            const float vs[4] = {poly.v0 / kTexH, poly.v0 / kTexH, poly.v1 / kTexH, poly.v1 / kTexH};
+            const float us[4] = {poly.u1 / texW, poly.u0 / texW, poly.u0 / texW, poly.u1 / texW};
+            const float vs[4] = {poly.v0 / texH, poly.v0 / texH, poly.v1 / texH, poly.v1 / texH};
             Quad q;
             V3 world[4];
             for (int i = 0; i < 4; ++i) {
@@ -413,18 +458,45 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
                 m = rotateAxis(m, Axis::X, xRot[part] / kDegToRad);
                 m = rotateAxis(m, Axis::Y, yRot[part] / kDegToRad);
                 m = rotateAxis(m, Axis::Z, zRot[part] / kDegToRad);
-                m = {m.x + c.px * kScale, m.y + pivotY[part] * kScale, m.z + pivotZ[part] * kScale};
+                m = {m.x + c.px * kScale, m.y + pivots[part] * kScale, m.z + pivotZ[part] * kScale};
                 world[i] = place(m);
-                q.v[i] = MeshVertex{world[i].x, world[i].y, world[i].z, us[i], vs[i]};
+                // A mirrored box flips each face (TexturedQuad.flipFace reverses the vertex order).
+                q.v[mirror ? 3 - i : i] = MeshVertex{world[i].x, world[i].y, world[i].z, us[i], vs[i]};
             }
-            q.texture = Texture::Steve;
-            q.color = DyeColor::White;
+            q.texture = texture;
+            q.color = color;
             q.face = nearestFace(world);
             q.shade = faceShade(q.face);
             q.cutout = true;
             q.doubleSided = true;  // the scale(-1,-1,1) flips winding; draw both sides
             q.block = BlockPos::containing(pose.position);
             out.push_back(q);
+        }
+    };
+
+    for (int part = 0; part < 6; ++part) {
+        const bool slimArm = pose.slimArms && (part == 2 || part == 3);
+        emitBox(slimArm ? kSlimArms[part - 2] : kPlayerParts[part], part, pivotY, 0.0f, false, Texture::Steve,
+                DyeColor::White, 64, 64);
+    }
+    if (pose.skinOverlay) {
+        for (const WearPart& wear : kWearParts) {
+            const bool slimArm = pose.slimArms && (wear.pose == 2 || wear.pose == 3);
+            emitBox(slimArm ? kSlimSleeves[wear.pose - 2] : wear.box, wear.pose, pivotY, wear.inflate, false,
+                    Texture::Steve, DyeColor::White, 64, 64);
+        }
+    }
+    if (pose.leatherArmor) {
+        // Dyed leather: the base layer in the team's dye colour, then the overlay (the undyed parts) untinted.
+        for (int part = 0; part < 6; ++part) {  // layer 1 at 1.0: helmet, chestplate, boots
+            const bool left = part == 3 || part == 5;
+            emitBox(kArmorParts[part], part, armorPivotY, 1.0f, left, Texture::ArmorLeather1, pose.teamColor, 64, 32);
+            emitBox(kArmorParts[part], part, armorPivotY, 1.0f, left, Texture::ArmorLeather1Overlay, DyeColor::White, 64, 32);
+        }
+        for (int part : {1, 4, 5}) {  // layer 2 at 0.5: leggings
+            const bool left = part == 5;
+            emitBox(kArmorParts[part], part, armorPivotY, 0.5f, left, Texture::ArmorLeather2, pose.teamColor, 64, 32);
+            emitBox(kArmorParts[part], part, armorPivotY, 0.5f, left, Texture::ArmorLeather2Overlay, DyeColor::White, 64, 32);
         }
     }
 
@@ -440,7 +512,9 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
                 m = rotateAxis(m, Axis::X, xRot[2] / kDegToRad);
                 m = rotateAxis(m, Axis::Y, yRot[2] / kDegToRad);
                 m = rotateAxis(m, Axis::Z, zRot[2] / kDegToRad);
-                m = {m.x + kPlayerParts[2].px * kScale, m.y + pivotY[2] * kScale, m.z + pivotZ[2] * kScale};
+                // PlayerModel.translateToHand: the slim right arm moves the hand half a pixel in.
+                m = {m.x + (kPlayerParts[2].px + (pose.slimArms ? 0.5f : 0.0f)) * kScale, m.y + pivotY[2] * kScale,
+                     m.z + pivotZ[2] * kScale};
                 if (pose.sneaking) m.y += 0.2f;
                 world[i] = place(m);
                 q.v[i].x = world[i].x;

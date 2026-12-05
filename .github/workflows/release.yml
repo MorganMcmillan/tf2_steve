@@ -1,0 +1,60 @@
+name: release
+
+# Push a tag like v0.1.0 to build the client and server DLLs, freeze the Minecraft importer and
+# publish dist/tf2_steve-v0.1.0.zip as a GitHub release. Never untested-publishes: any failing step stops it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: steve_core tests
+        shell: pwsh
+        run: |
+          cmake -S steve_core -B steve_core/build
+          cmake --build steve_core/build --config Release
+          ctest --test-dir steve_core/build -C Release --output-on-failure
+
+      # *.vcxproj is gitignored (generated), so make the projects first.
+      - name: Generate Visual Studio projects
+        shell: cmd
+        working-directory: source-sdk-2013/src
+        run: createallprojects.bat
+
+      - name: Build client and server
+        shell: pwsh
+        run: |
+          tools/build_client.ps1
+          tools/build_server.ps1
+
+      - name: Freeze the Minecraft importer
+        shell: pwsh
+        run: |
+          python -m pip install pillow pyinstaller imageio-ffmpeg
+          pyinstaller --noconfirm --onedir --noconsole --name minecraft_import --paths tools --collect-all imageio_ffmpeg `
+            --distpath dist tools/minecraft_import.py
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          python packaging/build_release.py --version $version --importer dist/minecraft_import
+
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" (Get-ChildItem dist/tf2_steve-v*.zip) --generate-notes

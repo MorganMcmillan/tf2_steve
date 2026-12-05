@@ -1031,6 +1031,46 @@ static void testThirdPersonItem() {
     pose.heldItem = HeldItem::Sword;
     appendPlayerQuads(pose, armed);
     CHECK(armed.size() > bare.size());
+
+    // A player's own skin: the second layer adds six boxes, leather armour adds the base and the overlay of
+    // layer 1 (six boxes) and layer 2 (three), and slim arms are one pixel narrower each (0.9375 / 16 a pixel).
+    auto width = [](const std::vector<Quad>& qs) {
+        float lo = 1e9f, hi = -1e9f;
+        for (const Quad& q : qs)
+            for (const MeshVertex& v : q.v) { lo = std::min(lo, v.x); hi = std::max(hi, v.x); }
+        return hi - lo;
+    };
+    PlayerPose skin{};
+    skin.teamColor = DyeColor::Blue;
+    skin.ageInTicks = 3.14159265f / 0.09f;  // the idle arm sway is zero here, so the arms hang straight
+    std::vector<Quad> plain, layered, armored, slim;
+    appendPlayerQuads(skin, plain);
+    skin.skinOverlay = true;
+    appendPlayerQuads(skin, layered);
+    skin.leatherArmor = true;
+    appendPlayerQuads(skin, armored);
+    skin.slimArms = true;
+    appendPlayerQuads(skin, slim);
+    CHECK(plain.size() == 36 && layered.size() == 36 + 36 && armored.size() == 72 + (6 + 3) * 2 * 6);
+    int base = 0, overlay = 0, layer2 = 0;
+    for (const Quad& q : armored) {
+        if (q.texture == Texture::ArmorLeather1 || q.texture == Texture::ArmorLeather2) {
+            CHECK(q.color == DyeColor::Blue);  // dyed in the team's colour
+            ++base;
+        }
+        if (q.texture == Texture::ArmorLeather1Overlay || q.texture == Texture::ArmorLeather2Overlay) {
+            CHECK(q.color == DyeColor::White);  // the overlay is not dyed
+            ++overlay;
+        }
+        if (q.texture == Texture::ArmorLeather2 || q.texture == Texture::ArmorLeather2Overlay) ++layer2;
+    }
+    CHECK(base == 54 && overlay == 54 && layer2 == 36);
+    CHECK(std::fabs(width(plain) - 16 * 0.0625f * 0.9375f) < 1e-4f);
+    // The armour (1.0 inflation) is wider than the skin, so measure the skin's own quads for the arms.
+    std::vector<Quad> slimSkin, classicSkin;
+    for (const Quad& q : armored) if (q.texture == Texture::Steve) classicSkin.push_back(q);
+    for (const Quad& q : slim) if (q.texture == Texture::Steve) slimSkin.push_back(q);
+    CHECK(std::fabs((width(classicSkin) - width(slimSkin)) - 2 * 0.0625f * 0.9375f) < 1e-4f);
 }
 
 static void testHud() {
