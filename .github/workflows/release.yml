@@ -38,7 +38,7 @@ jobs:
       - name: Build static libraries
         shell: pwsh
         run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installerswhere.exe"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
           foreach ($p in "mathlib/mathlib_win64", "tier1/tier1_win64", "raytrace/raytrace_win64", "vgui2/vgui_controls/vgui_controls_win64", "vgui2/matsys_controls/matsys_controls_win64") {
             & $msbuild "source-sdk-2013/src/$p.vcxproj" "/p:Configuration=Release;Platform=x64" /m /v:minimal
