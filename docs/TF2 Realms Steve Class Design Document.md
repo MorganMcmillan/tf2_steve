@@ -1,4 +1,4 @@
-# TF2 Realms: Steve Class Design Document
+# TF2 Steve Class Design Document
 
 Nov 28, 2026 · @Morgan McMillan
 
@@ -24,7 +24,7 @@ Steve meets the goals document on practicality, identity and freshness, but the 
 | Class identity | Terrain-shaping defender. No vanilla class edits the map. | Meets |
 | No panic buttons | Wool is cheap, so placement needs limits: a cooldown, a cap on live blocks, no placing inside players. | Needs work |
 | Rewards skill, not low skill | Placement, metal budgeting and TNT chaining carry the skill. The bow or crossbow is intentionally weak. | Meets |
-| Fair time-to-kill, no easy stun-and-gun | No stuns. The fishing rod pull is the only risk and is optional. | Open |
+| Fair time-to-kill, no easy stun-and-gun | No stuns. | Meets |
 | Keeps pace | Normal walk speed. Rails move teammates only along a placed line. | Meets |
 | No revives | None. | Meets |
 | Keeps things fresh | Placeable terrain is new to TF2. Keep the kit from borrowing other classes' jobs. | Meets |
@@ -47,7 +47,7 @@ The hotbar parallels the Engineer's slots: 1 ranged, 2 melee, 3 TNT (or fishing 
 
 Cut for now: the trident, which overlaps with Huntsman-style projectiles and adds complexity.
 
-Flint and steel replaces the pressure plate in hotbar slot 4, next to TNT in slot 3, because a plate was too hard to use to ignite TNT. Right-click lights the TNT you aim at, or puts fire on the face of the block you aim at, which can burn wool. It costs no metal. Any Steve fire should burn for less time than Pyro's.
+Flint and steel replaces the pressure plate in hotbar slot 4, next to TNT in slot 3, because a plate was too hard to use to ignite TNT. Right-click lights the TNT you aim at, or puts fire on the face of the block you aim at, which can burn wool. It costs no metal.
 
 ## Build system
 
