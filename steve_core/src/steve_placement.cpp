@@ -105,7 +105,7 @@ int placementAttempts(const BlockGrid& grid, const PlacementHit& hit, BlockState
 BlockState stateForPlacement(BlockType type, DyeColor teamColor) {
     switch (type) {
         case BlockType::Wool: return BlockState::wool(teamColor);
-        case BlockType::Tnt: return BlockState::tnt();
+        case BlockType::Tnt: return teamColor == DyeColor::Blue ? BlockState::tntBlue() : BlockState::tnt();
         case BlockType::Rail: return BlockState::rail(RailShape::NorthSouth);
         case BlockType::Air: break;
     }

@@ -6,6 +6,7 @@
 //   1..16        wool (DyeColor order)
 //   17           TNT
 //   18..27       rail (RailShape order)
+//   28           BLU TNT: TNT in every way, only drawn blue (RED, the stock look, is 17)
 #pragma once
 
 #include <cstdint>
@@ -36,7 +37,7 @@ constexpr bool isAscending(RailShape s) {
 class BlockState {
 public:
     using Id = uint16_t;
-    static constexpr Id kCount = 28;  // total registered states (the "global palette")
+    static constexpr Id kCount = 29;  // total registered states (the "global palette")
 
     constexpr BlockState() = default;
     static constexpr BlockState fromId(Id id) { return BlockState(id); }
@@ -45,13 +46,14 @@ public:
     static constexpr BlockState wool(DyeColor c) { return BlockState(1 + static_cast<Id>(c)); }
     static constexpr BlockState tnt() { return BlockState(17); }
     static constexpr BlockState rail(RailShape s) { return BlockState(18 + static_cast<Id>(s)); }
+    static constexpr BlockState tntBlue() { return BlockState(28); }
 
     constexpr Id id() const { return id_; }
 
     constexpr BlockType type() const {
         return id_ == 0 ? BlockType::Air
              : id_ <= 16 ? BlockType::Wool
-             : id_ == 17 ? BlockType::Tnt
+             : id_ == 17 || id_ == 28 ? BlockType::Tnt
              : BlockType::Rail;
     }
 
@@ -60,6 +62,7 @@ public:
 
     // Property accessors (BlockState.getValue). Only valid for the matching type.
     constexpr DyeColor color() const { return static_cast<DyeColor>(id_ - 1); }
+    constexpr bool isBlueTnt() const { return id_ == 28; }
     constexpr RailShape railShape() const { return static_cast<RailShape>(id_ - 18); }
 
     // Material.isReplaceable: only air is replaceable among Steve's blocks.

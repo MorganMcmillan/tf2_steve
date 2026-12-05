@@ -114,19 +114,36 @@ bool SteveWorld::damageBlock(const BlockPos& pos, float amount, int attackerTeam
     const bool enemy = attackerTeam != owner.team;
     removeBlock(pos);
     emit(WorldEventType::BlockDestroyed, pos, s);
-    if (s.is(BlockType::Tnt) && enemy && healthConfig_.enemyDamageIgnitesTnt) tntCatchFire(pos, owner);
+    if (s.is(BlockType::Tnt) && enemy && healthConfig_.enemyDamageIgnitesTnt) tntCatchFire(pos, owner, attackerTeam);
     return true;
 }
 
-bool SteveWorld::blastTnt(const BlockPos& pos) {
+bool SteveWorld::blastTnt(const BlockPos& pos, int primerTeam) {
     const BlockState s = getBlockState(pos);
     if (!s.is(BlockType::Tnt)) return false;
     const BlockOwner owner = ownerOf(pos);
     removeBlock(pos);
     emit(WorldEventType::BlockDestroyed, pos, s);
-    primeTnt(pos, owner, random_.nextInt(kTntFuse / 4) + kTntFuse / 8);  // TNTBlock.wasExploded: short random fuse
+    // TNTBlock.wasExploded: short random fuse
+    primeTnt(pos, owner, random_.nextInt(kTntFuse / 4) + kTntFuse / 8).visualTeam = primerTeam;
     emit(WorldEventType::TntPrimed, pos, BlockState::tnt());
     return true;
+}
+
+int SteveWorld::airblastTnt(const Vec3d& center, double radius, const Vec3d& dir, const BlockOwner& owner) {
+    int moved = 0;
+    for (PrimedTnt& t : tnt_) {
+        if (t.removed || (t.visualTeam > 0 ? t.visualTeam : t.owner.team) == owner.team) continue;
+        const Vec3d mid = {t.pos.x, t.pos.y + PrimedTnt::kHeight / 2, t.pos.z};
+        const Vec3d d = {mid.x - center.x, mid.y - center.y, mid.z - center.z};
+        if (d.x * d.x + d.y * d.y + d.z * d.z > radius * radius) continue;
+        t.delta = {dir.x * 0.8, dir.y * 0.8 + 0.1, dir.z * 0.8};
+        t.onGround = false;
+        t.owner = owner;
+        t.visualTeam = owner.team;
+        ++moved;
+    }
+    return moved;
 }
 
 bool SteveWorld::canSupportRigidBlock(const BlockPos& pos) const {

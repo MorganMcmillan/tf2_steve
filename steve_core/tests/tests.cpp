@@ -255,6 +255,11 @@ static void testPlacement() {
 
     CHECK(stateForPlacement(BlockType::Wool, DyeColor::Blue) == BlockState::wool(DyeColor::Blue));
     CHECK(stateForPlacement(BlockType::Rail, DyeColor::Red).railShape() == RailShape::NorthSouth);
+    // BLU places blue TNT: a different look, the same block in every other way.
+    CHECK(stateForPlacement(BlockType::Tnt, DyeColor::Blue) == BlockState::tntBlue());
+    CHECK(stateForPlacement(BlockType::Tnt, DyeColor::Red) == BlockState::tnt());
+    CHECK(BlockState::tntBlue().is(BlockType::Tnt) && BlockState::tntBlue().isFullBlock() && BlockState::tntBlue().isFlammable());
+    CHECK(BlockState::tntBlue().hardness() == BlockState::tnt().hardness() && BlockState::tntBlue().canOcclude());
 }
 
 static void testRailExtension() {
@@ -470,6 +475,19 @@ static void testTntCannon() {
     t.delta = {0, 0, 0};
     w.explode({1.5, 0.5, 0.5}, 4.0f, kRed);
     CHECK(w.primedTnt()[0].delta.x > 0.3);
+}
+
+// Airblast pushes an enemy's primed TNT and hands it over; a teammate's is left alone.
+static void testTntAirblast() {
+    FakeHooks h;
+    SteveWorld w(h, 4);
+    const BlockOwner blue{2, 3};
+    PrimedTnt& t = w.primeTnt({3, 0, 0}, kRed, 200);
+    t.delta = {0, 0, 0};
+    CHECK(w.airblastTnt({3, 0.5, 0.5}, 3.0, {1, 0, 0}, kRed) == 0);  // teammate's
+    CHECK(w.airblastTnt({3, 0.5, 0.5}, 3.0, {1, 0, 0}, blue) == 1);
+    CHECK(w.primedTnt()[0].delta.x > 0.5);
+    CHECK(w.primedTnt()[0].owner.team == 3 && w.primedTnt()[0].visualTeam == 3);
 }
 
 // A cannon built on a brush floor that is off the block lattice, so the bottom
@@ -1558,9 +1576,9 @@ static void testMobs() {
 }
 
 static void testLeash() {
-    CHECK(leashTick({0, 0, 0}, {11, 0, 0}).snap);
     const LeashTick pull = leashTick({0, 0, 0}, {8, 0, 0});
-    CHECK(!pull.snap && !pull.walk && pull.pull.x == 0.4 && pull.pull.y == 0.0 && pull.pull.z == 0.0);
+    CHECK(!pull.walk && pull.pull.x == 0.4 && pull.pull.y == 0.0 && pull.pull.z == 0.0);
+    CHECK(leashTick({0, 0, 0}, {30, 0, 0}).pull.x == 0.4);  // no snapping, however far
     CHECK(leashTick({0, 0, 0}, {-8, 0, 0}).pull.x == -0.4);
     const LeashTick walk = leashTick({0, 0, 0}, {4, 0, 0});
     CHECK(walk.walk && walk.walkTo.x == 2.0);
@@ -1581,6 +1599,7 @@ int main() {
     testFlintAndSteelLightsTnt();
     testTntAndExplosion();
     testTntCannon();
+    testTntAirblast();
     testTntCannonOnSunkFloor();
     testElevatedTntCannonRange();
     testBlockDamage();

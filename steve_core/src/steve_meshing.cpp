@@ -183,7 +183,8 @@ void appendBlockQuads(const BlockGrid* grid, const BlockPos& pos, BlockState sta
             appendBox(grid, pos, {0, 0, 0}, {1, 1, 1}, Texture::Wool, Texture::Wool, Texture::Wool, state.color(), false, out);
             return;
         case BlockType::Tnt:
-            appendBox(grid, pos, {0, 0, 0}, {1, 1, 1}, Texture::TntSide, Texture::TntTop, Texture::TntBottom, DyeColor::White, false, out);
+            appendBox(grid, pos, {0, 0, 0}, {1, 1, 1}, Texture::TntSide, Texture::TntTop, Texture::TntBottom,
+                      state.isBlueTnt() ? DyeColor::Blue : DyeColor::White, false, out);
             return;
         case BlockType::Rail:
             appendRail(pos, state.railShape(), out);

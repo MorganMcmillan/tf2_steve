@@ -664,6 +664,15 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
                 write_vmt(out / "materials/steve/blocks" / f"{name}_{team_name}.vmt", "UnlitGeneric",
                           {**params, "$basetexture": f"steve/blocks/{name}_{team_name}"}, proxies)
                 manifest["files"].append(f"materials/steve/blocks/{name}_{team_name}.vtf")
+        if name in ("tnt_side", "tnt_top", "tnt_bottom"):
+            # BLU's TNT (the stock texture is RED's): tools/recolor_team_assets.py.
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import recolor_team_assets as team
+            tinted = [team.recolor(f.convert("RGBA"), team.tnt_blu) for f in frames]
+            write_vtf(out / "materials/steve/blocks" / f"{name}_blu.vtf", tinted)
+            write_vmt(out / "materials/steve/blocks" / f"{name}_blu.vmt", "UnlitGeneric",
+                      {**params, "$basetexture": f"steve/blocks/{name}_blu"}, proxies)
+            manifest["files"].append(f"materials/steve/blocks/{name}_blu.vtf")
         log(f"  {name:<18} {img.width}x{img.height}" + (f", {len(frames)} frames" if len(frames) > 1 else ""))
 
     # HUD item icons: vgui materials over the block textures (and the minecart item).
@@ -999,6 +1008,8 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             if team == "blu":
                 write_icon("vgui/class_sel_sm_steve_inactive", tint(sel))
             write_icon(f"vgui/class_hud_steve_{team}", fit(render, (128, 128), fill=0.95))
+            # Title screen: the big character art on the right of the main menu (tf_hud_mainmenuoverride.cpp).
+            write_icon(f"vgui/steve/title_steve_{team}", fit(render, (512, 512), fill=0.95))
             # Top-bar / spectator player panels: head and shoulders filling the frame like class_portraits/scout;
             # the panel paints the team background behind it, so keep this transparent. _d is the dead tint.
             bust = fit(top_crop(render), (128, 128), fill=1.0)

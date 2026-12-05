@@ -15,8 +15,8 @@ int floorInt(double v) { return static_cast<int>(std::floor(v)); }
 }  // namespace
 
 // TNTBlock.catchFire -> TNTBlock.explode: spawn primed TNT at the block.
-void SteveWorld::tntCatchFire(const BlockPos& pos, const BlockOwner& owner) {
-    primeTnt(pos, owner);
+void SteveWorld::tntCatchFire(const BlockPos& pos, const BlockOwner& owner, int primerTeam) {
+    primeTnt(pos, owner).visualTeam = primerTeam;
     emit(WorldEventType::TntPrimed, pos, BlockState::tnt());
 }
 

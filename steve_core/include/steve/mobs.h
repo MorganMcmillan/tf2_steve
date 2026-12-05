@@ -342,13 +342,11 @@ void appendWitherSkullQuads(const Vec3d& pos, float yawDeg, float pitchDeg, bool
 void appendMobOverlayQuads(MobType type, const MobPose& pose, std::vector<Quad>& out);
 
 // --- Lead (CreatureEntity.tickLeash) ---
-// A leashed mob snaps free past 10 blocks from its holder, is pulled by 0.4 * d^2 per axis (d = the unit vector to
-// the holder, sign kept) from 6 to 10, and within 6 walks to the point 2 blocks short of the holder.
-constexpr double kLeashSnapDistance = 10.0;
+// A leashed mob is pulled by 0.4 * d^2 per axis (d = the unit vector to the holder, sign kept) beyond 6 blocks
+// from its holder, and within 6 walks to the point 2 blocks short of the holder. It never lets go.
 constexpr double kLeashPullDistance = 6.0;
 constexpr double kLeashSlack = 2.0;
 struct LeashTick {
-    bool snap = false;
     Vec3d pull{0, 0, 0};      // blocks/tick added to the mob's velocity
     bool walk = false;
     Vec3d walkTo{0, 0, 0};
@@ -357,7 +355,6 @@ inline LeashTick leashTick(const Vec3d& mobPos, const Vec3d& holderPos) {
     LeashTick t;
     const Vec3d d = holderPos - mobPos;
     const double dist = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-    if (dist > kLeashSnapDistance) { t.snap = true; return t; }
     if (dist > kLeashPullDistance) {
         const double ux = d.x / dist, uy = d.y / dist, uz = d.z / dist;
         t.pull = {std::copysign(ux * ux * 0.4, ux), std::copysign(uy * uy * 0.4, uy), std::copysign(uz * uz * 0.4, uz)};

@@ -50,7 +50,8 @@ struct PrimedTntLook {
 };
 PrimedTntLook primedTntLook(int fuse, float partialTick);
 // TNT cube centred on (x, z), bottom at y, scaled about its centre.
-void appendPrimedTntQuads(const Vec3d& pos, float scale, std::vector<Quad>& out);
+// blue: BLU's TNT texture.
+void appendPrimedTntQuads(const Vec3d& pos, float scale, std::vector<Quad>& out, bool blue = false);
 
 // --- Minecart (MinecartRenderer + MinecartModel) ---
 struct MinecartPose {

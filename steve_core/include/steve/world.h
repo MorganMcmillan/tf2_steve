@@ -124,6 +124,7 @@ struct PrimedTnt {
     bool onGround = false;
     bool removed = false;
     BlockOwner owner;
+    int visualTeam = 0;  // texture only: the team that primed or last airblasted it (0 = owner's)
 
     static constexpr double kWidth = 0.98, kHeight = 0.98;
     AABB box() const { return {pos.x - kWidth / 2, pos.y, pos.z - kWidth / 2, pos.x + kWidth / 2, pos.y + kHeight, pos.z + kWidth / 2}; }
@@ -241,7 +242,11 @@ public:
     bool damageBlock(const BlockPos& pos, float amount, int attackerTeam);
     // A TF2 explosion reached this block: TNT is primed (and the block removed) whatever its health or team.
     // Returns true if it was TNT.
-    bool blastTnt(const BlockPos& pos);
+    // primerTeam: the team whose explosion set it off (its texture only; the owner, and damage credit, stay the block's).
+    bool blastTnt(const BlockPos& pos, int primerTeam = 0);
+    // A Pyro's airblast: pushes primed TNT within radius of center along dir and hands it (texture and credit) to owner.
+    // Teammates' TNT is left alone. Returns how many it moved.
+    int airblastTnt(const Vec3d& center, double radius, const Vec3d& dir, const BlockOwner& owner);
     float healthOf(const BlockPos& pos) const;
     // The block's full health, and how much of it has been dealt so far (0 = untouched, 1 = destroyed).
     float maxHealthOf(const BlockPos& pos) const;
@@ -340,7 +345,7 @@ private:
     ProjectileTickResult traceProjectile(const Vec3d& from, const Vec3d& delta, int ownerId) const;
 
     // TNT
-    void tntCatchFire(const BlockPos& pos, const BlockOwner& owner);
+    void tntCatchFire(const BlockPos& pos, const BlockOwner& owner, int primerTeam = 0);
     void tickTnt();
     void explosionFindBlocks(Explosion& e);
     void explosionPushEntities(const Explosion& e);

@@ -192,9 +192,9 @@ PrimedTntLook primedTntLook(int fuse, float partialTick) {
     return look;
 }
 
-void appendPrimedTntQuads(const Vec3d& pos, float scale, std::vector<Quad>& out) {
+void appendPrimedTntQuads(const Vec3d& pos, float scale, std::vector<Quad>& out, bool blue) {
     std::vector<Quad> cube;
-    appendBlockQuads(nullptr, {0, 0, 0}, BlockState::tnt(), cube);
+    appendBlockQuads(nullptr, {0, 0, 0}, blue ? BlockState::tntBlue() : BlockState::tnt(), cube);
     for (Quad& q : cube) {
         for (MeshVertex& v : q.v) {
             v.x = static_cast<float>(pos.x) + (v.x - 0.5f) * scale;
@@ -765,7 +765,7 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
     display = Display::Sprite;
     switch (item) {
         case HeldItem::Wool: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, BlockState::wool(teamColor), quads); display = Display::Block; break;
-        case HeldItem::Tnt: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, BlockState::tnt(), quads); display = Display::Block; break;
+        case HeldItem::Tnt: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, teamColor == DyeColor::Blue ? BlockState::tntBlue() : BlockState::tnt(), quads); display = Display::Block; break;
         case HeldItem::FlintAndSteel: appendSprite(Texture::ItemFlintAndSteel, quads); break;
         case HeldItem::Rail:
         case HeldItem::RailUp:
