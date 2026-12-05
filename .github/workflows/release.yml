@@ -54,7 +54,7 @@ jobs:
       - name: Freeze the Minecraft importer
         shell: pwsh
         run: |
-          python -m pip install pillow pyinstaller imageio-ffmpeg
+          python -m pip install pillow numpy pyinstaller imageio-ffmpeg
           pyinstaller --noconfirm --onedir --noconsole --name minecraft_import --paths tools --collect-all imageio_ffmpeg `
             --distpath dist tools/minecraft_import.py
 

@@ -13,7 +13,7 @@ if (-not $SkipBuild) {
     & "$PSScriptRoot\build_server.ps1"; if ($LASTEXITCODE) { throw "server build failed" }
 }
 if (-not $SkipFreeze) {
-    python -m pip install --quiet pillow pyinstaller imageio-ffmpeg; if ($LASTEXITCODE) { throw "pip failed" }
+    python -m pip install --quiet pillow numpy pyinstaller imageio-ffmpeg; if ($LASTEXITCODE) { throw "pip failed" }
     pyinstaller --noconfirm --onedir --noconsole --name minecraft_import --paths tools --collect-all imageio_ffmpeg `
         --workpath build/pyinstaller --specpath build --distpath dist tools/minecraft_import.py
     if ($LASTEXITCODE) { throw "pyinstaller failed" }
