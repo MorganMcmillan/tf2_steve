@@ -90,8 +90,8 @@ BLOCK_TEXTURES: dict[str, list[str]] = {
     "oak_planks": ["textures/block/oak_planks.png", "textures/blocks/planks_oak.png"],
     "fire_0": ["textures/block/fire_0.png", "textures/blocks/fire_layer_0.png"],
     "fire_1": ["textures/block/fire_1.png", "textures/blocks/fire_layer_1.png"],
-    "minecart": ["textures/entity/minecart.png"],  # 64x32 MinecartModel skin
-    "steve": ["textures/entity/steve.png"],
+    "minecart": ["textures/entity/minecart.png", "textures/entity/minecart/minecart.png"],  # 64x32 MinecartModel skin (moved in 1.21.2)
+    "steve": ["textures/entity/steve.png", "textures/entity/player/wide/steve.png"],  # moved in 1.21.2
     "arrow": ["textures/entity/projectiles/arrow.png", "textures/entity/arrow.png"],  # 32x32 ArrowRenderer texture  # 64x32 player skin (ModelBiped UV layout)
 }
 CUTOUT_TEXTURES = {"rail", "rail_corner", "fire_0", "fire_1", "minecart", "steve", "arrow"}
@@ -975,7 +975,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     # Steve's class icons: an isometric render of his skin facing down-left (tools/render_steve_iso.py).
     # BLU uses the stock skin and RED the recoloured one (tools/recolor_team_assets.py). The scoreboard
     # icon is a diamond pickaxe.
-    skin = read_png(jar, "textures/entity/steve.png")
+    skin = read_png(jar, "textures/entity/steve.png") or read_png(jar, "textures/entity/player/wide/steve.png")
     if skin is not None:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from render_steve_iso import render_iso, fit, top_crop

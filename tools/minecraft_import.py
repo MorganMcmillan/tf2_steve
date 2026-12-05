@@ -11,8 +11,9 @@ It extracts the player's own Minecraft assets (and the team recolours, which the
 Usage:  minecraft_import --mod <tf2_steve folder> --sdk <Source SDK Base 2013 Multiplayer folder>
                          [--minecraft-dir <.minecraft>] [--version <x.y.z>] [--jar <client jar>]
 
-With no --version it tries every installed release from 1.12 up, newest first, and keeps the first one whose
-assets are all found. If none is complete, the one with the fewest missing is used.
+With no --version it tries every installed release from 1.12 up, newest first. The newest one that extracts is the
+base; anything it lacks (textures Mojang moved or removed) is filled in from the next older versions, textures only,
+until nothing is missing. Files from the newest version are never replaced.
 Exit code 0 on success, 1 on failure (status.txt says why).
 """
 
@@ -95,10 +96,11 @@ def installed_versions(mc_dir: Path) -> list[str]:
     return sorted((v for v in found if key(v) >= (1, 12)), key=key, reverse=True)
 
 
-def attempt(version: str, out: Path, mc_dir: Path | None, jar: Path | None) -> tuple[list[str] | None, str]:
+def attempt(version: str, out: Path, mc_dir: Path | None, jar: Path | None,
+            textures_only: bool = False) -> tuple[list[str] | None, str]:
     """Extract one version into a clean `out`. Returns (assets it could not find, "") or (None, why it failed)."""
     shutil.rmtree(out, ignore_errors=True)  # no leftovers from a newer, half-working attempt
-    ex = ["--out", str(out), "--version", version]
+    ex = ["--out", str(out), "--version", version] + (["--no-sounds"] if textures_only else [])
     if mc_dir:
         ex += ["--minecraft-dir", str(mc_dir)]
     if jar:
@@ -113,6 +115,32 @@ def attempt(version: str, out: Path, mc_dir: Path | None, jar: Path | None) -> t
     except Exception as e:
         traceback.print_exc()
         return None, f"{type(e).__name__}: {e}"
+
+
+def merge_missing(src: Path, dst: Path) -> int:
+    """Copy the files of `src` that `dst` lacks into it (never replacing one), and add them to its manifest."""
+    n = 0
+    for f in src.rglob("*"):
+        rel = f.relative_to(src)
+        if not f.is_file() or rel.name == "steve_assets_manifest.json" or rel.parts[0] == ".minecraft_cache":
+            continue
+        if not (dst / rel).exists():
+            (dst / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, dst / rel)
+            n += 1
+    return n
+
+
+def record_fill(out: Path, base: str, filled: dict[str, list[str]], still_missing: set[str]) -> None:
+    """Make the manifest describe the merged result: what was filled from where, and what no version had."""
+    path = out / "steve_assets_manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["files"] = sorted(p.relative_to(out).as_posix() for p in out.rglob("*")
+                               if p.is_file() and p.name != path.name and p.relative_to(out).parts[0] != ".minecraft_cache")
+    manifest["minecraft_version"] = base
+    manifest["filled_from"] = filled
+    manifest["missing"] = sorted(still_missing)
+    path.write_text(json.dumps(manifest, indent=1), encoding="utf-8")
 
 
 def write_relaunch(folder: Path, mod: Path, sdk: Path) -> None:
@@ -149,30 +177,39 @@ def main(argv: list[str] | None = None) -> int:
             return fail(status, f"No Minecraft: Java Edition 1.12 or newer found in {mc_dir}. Install it with the "
                                 f"official launcher and start it once.", real_stdout)
     print("versions to try, newest first: " + ", ".join(versions))
-    best: tuple[int, str] | None = None  # (assets missing, version) of the best incomplete attempt
+    fill = folder / "fill"  # an older version's textures, copied into `out` where the base lacks the file
+    base: str | None = None
+    still_missing: set[str] = set()
+    filled: dict[str, list[str]] = {}
     for v in versions:
-        status.write(progress=0.0, message=f"Extracting from Minecraft {v}", detail="")
-        print(f"== Minecraft {v}")
-        missing, why = attempt(v, out, args.minecraft_dir, args.jar)
+        status.write(progress=0.0, message=f"Extracting from Minecraft {v}" if base is None else
+                     f"Filling in missing textures from Minecraft {v}", detail="")
+        print(f"== Minecraft {v}" + ("" if base is None else " (textures only, to fill in what is missing)"))
+        missing, why = attempt(v, out if base is None else fill, args.minecraft_dir, args.jar, textures_only=base is not None)
         if missing is None:
             print(f"Minecraft {v} failed: {why}")
-        elif not missing:
-            best = None
-            break
+            continue
+        if base is None:
+            base, still_missing = v, set(missing)
+            if missing:
+                print(f"Minecraft {v} is missing {len(missing)} assets: {', '.join(missing)}")
         else:
-            print(f"Minecraft {v} is missing {len(missing)} assets: {', '.join(missing)}")
-            if best is None or len(missing) < best[0]:
-                best = (len(missing), v)
-    else:
-        if best is None:
-            return fail(status, "No installed Minecraft version could be imported. See minecraft_import/import.log.",
-                        real_stdout)
-    if best:  # no complete version: use the one with the fewest missing
-        print(f"No version was complete; using Minecraft {best[1]}")
-        status.write(message=f"Extracting from Minecraft {best[1]}")
-        missing, why = attempt(best[1], out, args.minecraft_dir, args.jar)
-        if missing is None:
-            return fail(status, why, real_stdout)
+            got = sorted(still_missing - set(missing))
+            if got:
+                copied = merge_missing(fill, out)
+                filled[v] = got
+                still_missing &= set(missing)
+                print(f"Filled in {', '.join(got)} from Minecraft {v} ({copied} files)")
+        if not still_missing:
+            break
+    shutil.rmtree(fill, ignore_errors=True)
+    if base is None:
+        return fail(status, "No installed Minecraft version could be imported. See minecraft_import/import.log.",
+                    real_stdout)
+    if filled or still_missing:
+        record_fill(out, base, filled, still_missing)
+    if still_missing:
+        print(f"Still missing from every version: {', '.join(sorted(still_missing))}")
     write_relaunch(folder, args.mod, args.sdk)
     status.write(state="done", progress=1.0, message="Minecraft's assets are ready.", detail="")
     print("import OK")
