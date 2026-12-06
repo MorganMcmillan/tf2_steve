@@ -822,6 +822,11 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     if tnt_side is not None and tnt_top is not None:
         iso_icons["tnt_side"] = iso_icon(tnt_top, tnt_side, tnt_side)
         write_icon("tnt_side", iso_icons["tnt_side"])
+        # BLU's hotbar TNT: the same cube in the recoloured textures (hud_steve.cpp picks it by team).
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import recolor_team_assets as team
+        write_icon("tnt_side_blu", iso_icon(team.recolor(tnt_top, team.tnt_blu), team.recolor(tnt_side, team.tnt_blu),
+                                            team.recolor(tnt_side, team.tnt_blu)))
     if planks is not None:
         write_icon("oak_planks", iso_icon(planks, planks, planks, w=14 / 16, f=1 / 16))
     # Mob textures beyond each mob's own (EXTRA_MOB_TEXTURES), in both teams' colours.
