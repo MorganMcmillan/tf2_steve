@@ -134,6 +134,8 @@ SOUND_EVENTS = [
     "block.wood.place",
     "block.metal.break",
     "block.metal.place",
+    "block.grass.break",  # TNT is grass-type in Minecraft
+    "block.grass.place",
     "entity.arrow.shoot",
     "entity.arrow.hit",
     "item.crossbow.shoot",
