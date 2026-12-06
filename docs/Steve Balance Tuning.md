@@ -110,7 +110,7 @@ Each mob's base health is the `hp` column of `kMobStats`, in Minecraft half-hear
 | Creeper | 20 | 10 | 160 |
 | Vindicator | 24 | 12 | 192 |
 | Ravager | 100 | 50 | 800 |
-| Ghast | 10 | 5 | 80 |
+| Ghast | 40 | 5 | 80 |
 | Wither | 300 | 150 | 2400 (spawns at a third, 800, and is invulnerable while growing) |
 | Chicken | 4 | 2 | 32 (never fights; it carries a jockey) |
 
