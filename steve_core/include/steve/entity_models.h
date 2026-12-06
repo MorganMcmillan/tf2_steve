@@ -80,6 +80,7 @@ struct HeldPose {
     float swingProgress = 0;  // 0..1 through a swing
     float equipProgress = 0;  // 0 raised .. 1 lowered
     float drawTicks = -1;     // ticks the bow / crossbow has been drawn; < 0 when not drawing
+    bool crossbowLoaded = false;  // CrossbowItem.isCharged: the arrow sprite, held aimed
 };
 // Opaque-pixel mask of a held sprite ("sword", "bow", "bow_pulling_0", ..., "rail"): rows from the top,
 // one byte per pixel (non-zero = opaque). With a mask the sprite is extruded into a thin slab with

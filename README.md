@@ -20,7 +20,7 @@ The Crafter can spend metal to place blocks in the world. These can be used to b
 - Left click breaks blocks, and mining one gives back its metal (except TNT). All damage to blocks is shared, so enemies and friendly fire can tear structures down faster than the Crafter can rebuild them. That is the class's intended weakness.
 
 ### Weapons
-- **Bow** (stock): hold to draw. A full draw is a mini-crit arrow. Alternate **Multishot Crossbow**: three mini-crit arrows in a spread, but slower to fire.
+- **Bow** (stock): hold to draw. A full draw is a mini-crit arrow. Alternate **Multishot Crossbow**: hold to load it, then right-click again to fire three mini-crit arrows in a spread. It stays loaded when you switch slots.
 - **Iron Sword**: swings scale with their cooldown, and hits while airborne are crits.
 - **Ender Pearl**: teleport to where it lands, for a little health.
 - **Ghast Fireball**: a fireball that accelerates. Airblast can reflect it.

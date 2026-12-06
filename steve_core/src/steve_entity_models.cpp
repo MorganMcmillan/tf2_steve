@@ -760,7 +760,7 @@ enum class Display { Sprite, Block };
 
 // The item's own geometry in 0..1 model space and how its model displays (bows and crossbows switch to their
 // pulling sprites while drawn: drawTicks >= 0).
-void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vector<Quad>& quads, Display& display) {
+void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vector<Quad>& quads, Display& display, bool crossbowLoaded = false) {
     const bool drawing = drawTicks >= 0.0f;
     display = Display::Sprite;
     switch (item) {
@@ -794,7 +794,7 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
             break;
         }
         case HeldItem::Crossbow: {
-            Texture t = Texture::ItemCrossbow;
+            Texture t = crossbowLoaded ? Texture::ItemCrossbowArrow : Texture::ItemCrossbow;
             if (drawing) {
                 const float c = drawTicks / static_cast<float>(kCrossbowChargeTicks);
                 t = c >= 1.0f ? Texture::ItemCrossbowPulling2 : c >= 0.58f ? Texture::ItemCrossbowPulling1 : Texture::ItemCrossbowPulling0;
@@ -826,7 +826,7 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
     // ---- the item's own geometry, in 0..1 model space
     std::vector<Quad> quads;
     Display display = Display::Sprite;
-    itemGeometry(item, teamColor, pose.drawTicks, quads, display);
+    itemGeometry(item, teamColor, pose.drawTicks, quads, display, pose.crossbowLoaded);
 
     // ---- hand pose parameters (renderItemInFirstPerson, right hand)
     const float sw = pose.swingProgress;
@@ -889,6 +889,11 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
                 m = moveV(m, -0.4785682f, -0.094387f, 0.05731531f);
                 m = moveV(m, 0.56f, -0.52f + eq * -0.6f, -0.72f);
             } else {
+                // A charged crossbow is held aimed (FirstPersonRenderer: translate -0.641864, rotate Y 10).
+                if (pose.crossbowLoaded && sw < 0.001f) {
+                    m = rotateAxis(m, Axis::Y, 10.0f);
+                    m = moveV(m, -0.641864f, 0, 0);
+                }
                 // transformFirstPerson, then transformSideFirstPerson, then the swing translation.
                 m = rotateAxis(m, Axis::Y, -45.0f);
                 m = rotateAxis(m, Axis::X, f2 * -80.0f);
