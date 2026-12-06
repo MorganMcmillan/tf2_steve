@@ -36,8 +36,6 @@ EXCLUDE = [
 KEEP = ["*.log", "*.dmp", "*.tmp", "*.cache", "custom/*", "minecraft_import/*", "minecraft_skins/*", "cfg/config.cfg",
         "cfg/user.scr"]
 DLLS = ["client.dll", "server.dll"]
-# The dedicated server zip: what the server reads from mod_tf (everything else is client art and UI).
-SERVER_FILES = ["gameinfo.txt", "steam.inf", "cfg/*", "scripts/*", "maps/*"]
 
 
 def tracked_files() -> list[str]:
@@ -98,13 +96,22 @@ def main() -> int:
                 z.write(p, f"{NAME}/{p.relative_to(stage).as_posix()}")
     print(f"{zpath}: {len(lines) - 2 - len(KEEP)} files, {zpath.stat().st_size / 1e6:.1f} MB")
 
+    # The dedicated server: a SteamCMD server has no Steam client, so |appid_N| in gameinfo.txt can't resolve. It finds
+    # TF2 at ../../tf2/tf and the SDK through |all_source_engine_paths| (sdk\ and tf2\ side by side).
+    gameinfo = (MOD / "gameinfo.txt").read_text(encoding="utf-8")
+    gameinfo = gameinfo.replace("|appid_440|tf", "|gameinfo_path|../../tf2/tf").replace("|appid_243750|", "|all_source_engine_paths|")
+    # Where each packaging/server file goes: the start scripts and README beside srcds, the cfgs in the mod.
+    in_mod = {"server.cfg.default": "cfg/server.cfg.default", "mapcycle.txt.default": "cfg/mapcycle.txt.default"}
     spath = args.out / f"{NAME}_server-v{args.version}.zip"
     with zipfile.ZipFile(spath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for rel in files:
-            if any(fnmatch.fnmatch(rel, p) for p in SERVER_FILES):
+            if rel != "gameinfo.txt":
                 z.write(stage / rel, f"{NAME}/{rel}")
+        z.writestr(f"{NAME}/gameinfo.txt", gameinfo)
         z.write(stage / "bin" / "x64" / "server.dll", f"{NAME}/bin/x64/server.dll")
-        z.write(ROOT / "packaging" / "SERVER.txt", f"{NAME}/SERVER.txt")
+        z.writestr(f"{NAME}/{NAME}_server_version.txt", args.version + chr(10))
+        for f in sorted((ROOT / "packaging" / "server").iterdir()):
+            z.write(f, in_mod[f.name].join([f"{NAME}/", ""]) if f.name in in_mod else f.name)
     print(f"{spath}: {spath.stat().st_size / 1e6:.1f} MB")
     return 0
 

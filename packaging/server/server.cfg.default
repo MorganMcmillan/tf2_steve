@@ -1,0 +1,24 @@
+// Team Fortress 2 + Steve dedicated server settings (runs at every map start; edit, then change map or restart)
+// (made from server.cfg.default the first time the server started; updates leave this file alone)
+hostname "Team Fortress 2 + Steve"
+sv_password ""                 // a password to join; "" = anyone with the address can join
+rcon_password ""               // "" = remote console off (safest); set a long random one only if you need it
+sv_lan 0
+sv_region 0                    // 0 US East, 1 US West, 2 South America, 3 Europe, 4 Asia, 5 Australia, 255 world
+sv_pure 0                      // players' imported Minecraft files differ a little: don't check files
+sv_allowdownload 0             // never send files to players (nothing of Minecraft's leaves the server)
+sv_allowupload 0
+sv_downloadurl ""
+mp_timelimit 30
+mp_maxrounds 0
+mp_winlimit 0
+mp_autoteambalance 1
+mp_teams_unbalance_limit 1
+sv_alltalk 0
+tf_bot_quota 0                 // e.g. 8 to fill empty slots with bots
+tf_bot_quota_mode "fill"
+sv_minrate 20000
+sv_maxrate 0
+sv_minupdaterate 30
+sv_mincmdrate 30
+log on

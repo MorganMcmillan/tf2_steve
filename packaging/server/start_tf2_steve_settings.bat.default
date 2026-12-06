@@ -1,0 +1,9 @@
+@echo off
+rem Team Fortress 2 + Steve dedicated server: the settings start_tf2_steve.bat starts it with.  (Made from
+rem start_tf2_steve_settings.bat.default the first time the server started; updates leave this file alone.)
+rem Put your Game Server Login Token after TOKEN= (make one at https://steamcommunity.com/dev/managegameservers with
+rem app ID 243750); without one the server still runs, but only people with its address can join (it isn't listed).
+set TOKEN=
+set MAP=cp_dustbowl
+set PLAYERS=24
+set PORT=27015
