@@ -1,0 +1,122 @@
+# Steve Balance Tuning
+
+Where to change Steve's numbers, and whether each change needs a rebuild. Paths are relative to the repository root. The game code lives in the `source-sdk-2013/` submodule.
+
+## Class and movement
+
+| Value | Where | Default |
+| --- | --- | --- |
+| Max speed | `source-sdk-2013/game/mod_tf/scripts/playerclasses/steve.txt` (`speed_max`) | 300 |
+| Max health | same file (`health_max`) | 160 |
+| Ammo caps | same file (`AmmoMax`): primary and secondary 48, metal 200, ender pearls 8, fireballs 16 | |
+| Jump height scale | `source-sdk-2013/src/game/shared/tf/tf_gamemovement.cpp` (`steve_jump_height_scale`) | 1.2 |
+
+Steve's max health also sets mob health, because mobs are scaled from it (see Mobs below).
+
+## Building
+
+| Value | Where | Default |
+| --- | --- | --- |
+| Wool cost (metal) | `source-sdk-2013/src/game/shared/tf/steve/steve_grid.cpp` (`steve_cost_wool`) | 2 |
+| Rail cost (metal) | same file (`steve_cost_rail`) | 2 |
+| TNT cost (metal) | same file (`steve_cost_tnt`) | 8 |
+| Placement reach | same file (`steve_reach`) | 5 blocks |
+| Rail range | same file (`steve_rail_range`) | 32 |
+| Block HP: wool, TNT, rail | `steve_core/include/steve/world.h`, `BlockHealthConfig` | 100, 25, 40 |
+| Damage to blocks | `source-sdk-2013/src/game/server/tf/steve/steve_grid_server.cpp` (`steve_block_damage_scale`) | 1 |
+| TNT damage per half-heart | same file (`steve_tnt_damage_scale`) | 3 |
+| TNT knockback scale | same file (`steve_tnt_knockback_scale`) | 0.5 |
+| Fire afterburn (seconds) | same file (`steve_fire_burn_time`) | 3 |
+| Flamethrower range to wool and TNT (blocks) | same file (`steve_flame_range`) | 5.5 |
+| Minecart speed | same file (`steve_cart_speed`), max 0.9 | 0.8333 |
+| Enemy damage ignites TNT | same file (`steve_enemy_ignites_tnt`) | 0 |
+
+Only `steve_block_damage_scale` is a ConVar among the block HP values. Wool, TNT and rail HP have no ConVar, so changing them means editing `steve_core` and rebuilding.
+
+## Weapons
+
+ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp`:
+
+| Value | ConVar | Default |
+| --- | --- | --- |
+| Arrow damage per half-heart | `steve_arrow_damage_scale` | 7 |
+| Sword damage at full swing | `steve_sword_damage` | 45 |
+| Sword reach (blocks) | `steve_sword_reach` | 3 |
+| Ender pearl fall damage | `steve_pearl_damage` | 35 |
+| Ender pearl cooldown (s) | `steve_pearl_cooldown` | 1 |
+| Fireball cooldown (s) | `steve_fireball_cooldown` | 1 |
+| Fireball blast damage | `steve_fireball_damage` | 90 |
+| Fireball blast radius (Hammer units) | `steve_fireball_radius` | 146 |
+| Spawn egg cooldowns (s) | `steve_egg_cooldown_<mob>` | zombie 3, skeleton 5, wither skeleton 10, creeper 10, vindicator 15, ravager 35, ghast 15, wither 180 |
+
+Minecraft-derived constants, in `steve_core/include/steve/weapons.h`. These are not ConVars, so changing them needs a rebuild:
+
+| Value | Line | Default |
+| --- | --- | --- |
+| Bow draw speed multiplier | 18 | 1.5 |
+| Arrow base damage | 28 | 2.0 |
+| Crossbow charge ticks | 32 | 25 |
+| Crossbow arrow velocity | 33 | 3.15 |
+| Crossbow inaccuracy | 34 | 1.0 |
+| Multishot spread (degrees) | 39 | 0, -10, 10 |
+| Pearl velocity | 62 | 1.5 |
+| Pearl gravity | 64 | 0.03 |
+| Pearl cooldown (ticks) | 65 | 20 |
+| Pearl fall damage (half-hearts) | 66 | 5 |
+| Fireball acceleration | 72 | 0.1 |
+| Fireball inertia | 73 | 0.95 |
+| Sword attack speed | 89 | 1.6 |
+
+The item scripts in `source-sdk-2013/game/mod_tf/scripts/items/items_steve.txt` and `tf_weapon_steve_*.txt` set each weapon's slot, icon and class use. Their `Damage` fields are 0 and do not set damage.
+
+## Mobs
+
+ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_mob_server.cpp`:
+
+| Value | ConVar | Default |
+| --- | --- | --- |
+| Walking speed scale | `steve_mob_speed_scale` | 1 |
+| Most mobs alive at once | `steve_mob_max` | 24 |
+| Knockback from a mob's hit | `steve_mob_knockback_scale` | 0.5 |
+| Zombie hit damage | `steve_mob_zombie_damage_scale` | 1 |
+| Skeleton arrow damage | `steve_mob_skeleton_damage_scale` | 1 |
+| Wither skeleton sword and bleed | `steve_mob_wither_skeleton_damage_scale` | 1 |
+| Creeper explosion | `steve_mob_creeper_damage_scale` | 1 |
+| Vindicator axe | `steve_mob_vindicator_damage_scale` | 1 |
+| Ghast fireball | `steve_mob_ghast_damage_scale` | 1 |
+| Wither skulls and spawn blast | `steve_mob_wither_damage_scale` | 1 |
+| Ravager bite and roar | `steve_mob_ravager_damage_scale` | 1 |
+| Creeper fuse speed (1 to 30) | `steve_mob_creeper_fuse_speed` | 2 |
+| Ghast fire rate (1 to 20) | `steve_mob_ghast_fire_rate` | 2 |
+| Skeleton fire rate (0.1 to 13) | `steve_mob_skeleton_fire_rate` | 1 |
+| Movement hull max height and width (blocks) | `steve_mob_max_hull_height`, `steve_mob_max_hull` | 2.5, 1.25 |
+| Ravager roar knockback cap | `steve_mob_roar_knockback_max` | 1.5 |
+| Spawn egg reach (blocks) | `steve_mob_spawn_reach` | 5 |
+
+Base stats, in `steve_core`:
+
+- `steve_core/src/steve_mobs.cpp`, `kMobStats` (line 20): each mob's base health, speed and attack numbers.
+- `steve_core/include/steve/mobs.h`: timings and radii, including the ravager (lines 104-106), vindicator (134-136), creeper (169-170) and wither (255-261).
+
+Mob health is scaled from Steve's max health by `mobTf2Scale` (`steve_core/include/steve/mobs.h`, line 57). Changing `health_max` changes mob health too.
+
+## Presentation only
+
+`steve_core/include/steve/hud.h` lays out hearts and the hotbar. Changing these only changes how things look.
+
+## Other files to update
+
+- The Crafter's respawn tips in `source-sdk-2013/game/mod_tf/resource/mod_tf_english.txt` quote some of these numbers. See [Checking Crafter Tips for Staleness.md](Checking%20Crafter%20Tips%20for%20Staleness.md).
+- The intended balance is in [TF2 Realms Steve Class Design Document.md](TF2%20Realms%20Steve%20Class%20Design%20Document.md).
+
+## Rebuilding and syncing
+
+- ConVars with `FCVAR_NOTIFY` can be changed in `server.cfg` without rebuilding.
+- ConVars with `FCVAR_REPLICATED` (costs, reach, rail range, jump scale) must be set on the server so that clients match.
+- Changes to `steve_core` or to the `.txt` scripts need a rebuild with `tools/build_client.ps1` and `tools/build_server.ps1`. Client and server must be built from the same source, or they will disagree about mob and projectile behaviour.
+
+## Not yet checked
+
+- Whether script edits (`playerclasses`, item scripts) take effect without a restart or map change.
+- How slot order and item-to-slot mapping are set in `steve_loadout.h` and `steve_items.h`.
+- Whether every `steve_core` constant listed above is used at runtime.
