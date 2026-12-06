@@ -976,8 +976,16 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     mask_path.write_text(chr(10).join(masks) + chr(10), encoding="utf-8")
     manifest["files"].append("scripts/steve_sprite_masks.txt")
 
-    for sheet, sprites in (("icons", ICONS_SPRITES), ("widgets", WIDGETS_SPRITES)):
-        img = build_sheet(jar, sheet, sprites)
+    icons_img = None
+    for sheet, sprites in (("icons", ICONS_SPRITES), ("icons_blu", None), ("widgets", WIDGETS_SPRITES)):
+        if sheet == "icons_blu":
+            # BLU's hearts: the icons sheet with its red pixels shifted to blue (tools/recolor_team_assets.py).
+            import recolor_team_assets as team
+            img = team.recolor(icons_img.convert("RGBA"), team.tnt_blu) if icons_img is not None else None
+        else:
+            img = build_sheet(jar, sheet, sprites)
+            if sheet == "icons":
+                icons_img = img
         if img is None:
             missing.append(sheet)
             continue
