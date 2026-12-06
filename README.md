@@ -44,7 +44,7 @@ Cooldowns and numbers are ConVars (`steve_egg_cooldown_*`, `steve_pearl_damage`,
 ### Skins and name tags
 - **Account skins:** a Crafter whose TF2 name is a Minecraft username is drawn with that account's skin, including its second layer and slim arms. You and other account skins will be wearing dyed leather armor so you can still recognize who's on which team. Everyone else uses Steve's skin. Client settings: `steve_leather_armor_team` and `steve_leather_armor_enemy` choose whose armor you see; `steve_leather_armor 0` turns it off for everyone. 
 
-To use your account's skin, enable developer console (settings > input > advanced settings), open it, and type `steve_skin_name <username>`. You should then see your skin on the title screen.
+The first start after the Minecraft import asks for your Minecraft username in a window; "No thanks" keeps the original Steve skin. To change it later, enable the developer console (settings > input > advanced settings), open it, and type `steve_skin_name <username>` (or `steve_skin_name default`). You should then see your skin on the title screen.
 
 `steve_skin_status` shows what each Crafter is using and why a skin failed to load. Each client fetches skins from Mojang's servers itself and caches them in `minecraft_skins/` for a day. `steve_account_skins 0` turns this off and stops all requests. Nothing is verified: choosing a name is enough to get that account's skin, so it is cosmetic only.
 - **Name tags:** every Crafter has a Minecraft-style name tag in their team's colour. Unlike Minecraft's, it can't be seen through walls or blocks and crouching doesn't hide it. `steve_nametags 0` turns it off.
