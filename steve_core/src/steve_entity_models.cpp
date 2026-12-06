@@ -404,6 +404,13 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
         }
         yOffset = -0.125f;
     }
+    // CROSSBOW_HOLD (ModelHelper.func_217129_a), after the sneak and sway: both arms aim along the head.
+    if (pose.holdsItem && pose.heldItem == HeldItem::Crossbow && pose.crossbowLoaded) {
+        yRot[2] = -0.3f + yRot[0];
+        yRot[3] = 0.6f + yRot[0];
+        xRot[2] = -static_cast<float>(kPi) / 2.0f + xRot[0] + 0.1f;
+        xRot[3] = -1.5f + xRot[0];
+    }
 
     // LivingRenderer.applyRotations: the death fall. It pivots about the feet, so the arm that ends up
     // underneath is lifted onto the floor (half the body's width, which is 0.5 blocks with the arms).
@@ -504,7 +511,7 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
         // HeldItemLayer: into the right hand (translateToHand = the arm's pivot and rotation; sneaking also
         // lowers the item by 0.2).
         std::vector<Quad> item;
-        appendThirdPersonItemQuads(pose.heldItem, pose.teamColor, item);
+        appendThirdPersonItemQuads(pose.heldItem, pose.teamColor, item, pose.crossbowLoaded);
         for (Quad q : item) {
             V3 world[4];
             for (int i = 0; i < 4; ++i) {
@@ -914,11 +921,11 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
 
 // ItemCameraTransforms.apply for the third-person right hand: scale, then Quaternion(rotX, rotY, rotZ), which
 // turns a point about Z first, then Y, then X, then translate (the JSON's translation is in 1/16 blocks).
-void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Quad>& out) {
+void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Quad>& out, bool crossbowLoaded) {
     constexpr float kS = 0.0625f;
     std::vector<Quad> quads;
     Display display;
-    itemGeometry(item, teamColor, -1.0f, quads, display);
+    itemGeometry(item, teamColor, -1.0f, quads, display, crossbowLoaded);
 
     // thirdperson_righthand: item/generated, item/handheld, bow, crossbow and block/block.
     struct Disp { float rx, ry, rz, tx, ty, tz, scale; } d{0, 0, 0, 0, 3, 1, 0.55f};

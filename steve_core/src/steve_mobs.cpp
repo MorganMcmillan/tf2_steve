@@ -30,7 +30,8 @@ const MobStats kMobStats[static_cast<int>(MobType::Total)] = {
     {"creeper",         20,  2,   0.25f, 16,   0,   0.6f, 1.7f,  1.445f, 1.0f,   894731,   0,        0.25f, 0.6f, 75, 0.0f, 0.6f,  1.0f},
     {"vindicator",      24,  13,  0.35f, 12,   0,   0.6f, 1.95f, 1.6575f, 0.9375f, 9804699, 2580065, 0.35f, 0.6f, 75, 0.0f, 0.6f, 1.0f},
     {"ravager",         100, 12,  0.3f,  32,   0,   1.95f, 2.2f, 1.87f,  1.0f,   7697520,  5984329,  0.35f, 1.0f, 45, 1.5f, 1.85f, 1.0f},
-    {"ghast",           10,  6,   0.7f,  100,  0,   4.0f, 4.0f,  2.6f,   4.5f,   16382457, 12369084, 0.7f,  0.6f, 75, 0.0f, 4.0f,  1.0f},
+    // Intentional buff: Ghasts are so big they die almost instantly.
+    {"ghast",           40,  6,   0.7f,  100,  0,   4.0f, 4.0f,  2.6f,   4.5f,   16382457, 12369084, 0.7f,  0.6f, 75, 0.0f, 4.0f,  1.0f},
     // The wither's damage is its skull's (WitherSkullEntity.onHit: 8); no spawn egg (it's summoned).
     {"wither",          300, 8,   0.6f,  40,   4,   0.9f, 3.5f,  2.975f, 2.0f,   0,        0,        0.6f,  0.6f, 75, 0.0f, 0.9f,  1.0f},
     // The chicken (ChickenEntity: 4 health, speed 0.25, 0.92 of its height for the eyes) never fights: it carries a jockey.

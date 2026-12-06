@@ -89,7 +89,7 @@ void setSpriteMask(const std::string& name, int width, int height, const std::ve
 // A held item as the third-person right hand shows it (HeldItemLayer.renderArmWithItem + the item model's
 // thirdperson_righthand display), in the hand's space: blocks, before the arm's own transform
 // (BipedModel.translateToHand). Callers place it with the arm's rotation and pivot, like mobs.h's weapons do.
-void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Quad>& out);
+void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Quad>& out, bool crossbowLoaded = false);
 // View space like appendFirstPersonArmQuads. Bows and crossbows switch to their pulling sprites and
 // take the "using item" pose while drawing.
 void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose, std::vector<Quad>& out);
@@ -129,6 +129,8 @@ struct PlayerPose {
     bool holdsItem = false;
     HeldItem heldItem = HeldItem::Sword;
     DyeColor teamColor = DyeColor::Red;
+    // CrossbowItem.isCharged on the held crossbow: the loaded sprite, and BipedModel's CROSSBOW_HOLD arm pose.
+    bool crossbowLoaded = false;
     // A player's own skin (see Texture::Steve, which the client points at it): its slim (Alex) 3px arms, its
     // second layer (hat, jacket, sleeves, pants) and the leather armour dyed in teamColor that marks the team.
     bool slimArms = false;
