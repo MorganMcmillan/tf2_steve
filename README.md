@@ -14,8 +14,8 @@ The Crafter can spend metal to place blocks in the world. These can be used to b
 
 ### Building
 - **Wool** is cheap cover. It stops bullets and sentry fire, and it is damaged by almost anything. Enemy Pyros can set it on fire, and a friendly Pyro's airblast puts the fire out.
-- **Rails and minecarts** are transport for the whole team. Right-click a rail to ride it, and riders can keep shooting. Placing rails is simplified so you can quickly set up infrastructure.
-- **TNT** is placed for metal and lit with **flint and steel** (free). Explosions and fire set it off too, so lines of TNT chain, and blasts throw lit TNT and minecarts around, which makes TNT cannons possible. You can also use flint and steel to light the ground, creating traps.
+- **Rails and minecarts** are transport for the whole team. Rails are a secondary, with up-rails and down-rails alongside. Right-click a rail to ride it, and riders can keep shooting. Placing rails is simplified so you can quickly set up infrastructure.
+- **TNT** is placed for metal and lit with **flint and steel** (free, and only available with TNT). Explosions and fire set it off too, so lines of TNT chain, and blasts throw lit TNT and minecarts around, which makes TNT cannons possible. You can also use flint and steel to light the ground, creating traps.
 - Blocks can't be placed inside players, in no-build zones, or in respawn rooms. The attacking team can't build during setup.
 - Left click breaks blocks. All damage to blocks is shared, so enemies and friendly fire can tear structures down faster than the Crafter can rebuild them. That is the class's intended weakness.
 

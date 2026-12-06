@@ -118,5 +118,4 @@ Mob health is scaled from Steve's max health by `mobTf2Scale` (`steve_core/inclu
 ## Not yet checked
 
 - Whether script edits (`playerclasses`, item scripts) take effect without a restart or map change.
-- How slot order and item-to-slot mapping are set in `steve_loadout.h` and `steve_items.h`.
 - Whether every `steve_core` constant listed above is used at runtime.

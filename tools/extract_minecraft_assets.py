@@ -926,6 +926,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     backpack["fire_charge_red"] = dict(team_sprites).get("fire_charge_red")
     backpack["tnt_side"] = iso_icons.get("tnt_side")
     backpack["wool"] = iso_icons.get("red_wool")
+    backpack["rail"] = block_png("rail")
     for mob, *_ in MOBS:
         backpack[f"{mob}_spawn_egg"] = sprite_imgs.get(f"{mob}_spawn_egg")
     backpack["wither_summon"] = iso_icons.get("wither_summon_large")
