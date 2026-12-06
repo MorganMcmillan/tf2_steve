@@ -53,6 +53,8 @@ The three bullets next to the chalkboard on the class select screen are `ClassTi
 - Wither timings (growth ticks), shield threshold, and the bleed duration.
 - New mobs or items. If one is added, consider a tip for it.
 - Controls. If binds or hotbar slots change, check tips 1-3 and 8.
+- Balance values. Every tunable number is listed in [Steve Balance Tuning.md](Steve%20Balance%20Tuning.md), with its ConVar or `steve_core` constant. When you change one, check any tip or item description that quotes it. Values that tips and descriptions commonly quote: class health (160), speed (300), metal costs (wool 2, rail 2, TNT 8), pearl damage (35), fireball damage (90), egg cooldowns, wither growth (11 seconds) and shield (half health), creeper fuse, wither skeleton bleed (5 seconds), and sword and bow crit rules.
+- Mob health and damage. Mob health scales with Steve's `health_max`, so changing that also changes what the mob tips and descriptions imply. Check them together.
 
 ## Also check the item descriptions
 
