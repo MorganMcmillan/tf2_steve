@@ -1040,6 +1040,10 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     # The white wireframe minecart shown over a rail (like the Engineer's blueprints).
     write_vmt(out / "materials/steve/ghost.vmt", "UnlitGeneric", {
         "$basetexture": "vgui/white", "$wireframe": "1", "$color": "[1 1 1]", "$additive": "1", "$ignorez": "0"})
+    # The placement preview's translucent outline (c_steve_grid.cpp). Written here, not kept by hand under
+    # game/mod_tf: that folder is git-ignored and the release packager ships only tracked files.
+    write_vmt(out / "materials/steve/place_ghost.vmt", "UnlitGeneric", {
+        "$basetexture": "vgui/white", "$color": "[1 1 1]", "$alpha": "0.35", "$translucent": "1", "$nocull": "1"})
     # A mob's white overlay (the creeper's flash, CreeperRenderer.getOverlayColor): its quads drawn again in
     # white, the vertex alpha the overlay's strength.
     write_vmt(out / "materials/steve/mob_flash.vmt", "UnlitGeneric", {
