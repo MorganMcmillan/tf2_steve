@@ -1447,6 +1447,37 @@ static void testGhastWither() {
     CHECK(spawnMax < maxY - 0.5f && quads[0].texture == Texture::WitherInvulnerable);
 }
 
+static void testChickenJockey() {
+    // The chicken follows the egg mobs: the egg tables stay sized by Count.
+    CHECK((int)MobType::Count == 8 && MobType::Chicken == MobType::Count && (int)MobType::Total == 9);
+    CHECK(!std::strcmp(mobStats(MobType::Chicken).name, "chicken") && mobStats(MobType::Chicken).maxHealth == 4);
+
+    MobPose pose;
+    pose.position = Vec3d{0, 64, 0};
+    auto bounds = [&](MobType type, float& lo, float& hi) {
+        std::vector<Quad> quads;
+        appendMobQuads(type, pose, quads);
+        lo = 1e9f; hi = -1e9f;
+        for (const Quad& q : quads) for (const MeshVertex& v : q.v) { lo = std::min(lo, v.y); hi = std::max(hi, v.y); }
+        return quads.size();
+    };
+    // ChickenModel: eight boxes, standing on its feet; its head rises above its 0.7-block hitbox, to 15/16.
+    float lo, hi;
+    CHECK(bounds(MobType::Chicken, lo, hi) == 48 && std::fabs(lo - 64.0f) < 0.01f && hi > 64.85f && hi < 65.0f);
+
+    // A baby zombie is about half an adult's height (its head is bigger than its body: BipedModel.young).
+    float adultLo, adultHi, babyLo, babyHi;
+    bounds(MobType::Zombie, adultLo, adultHi);
+    pose.baby = true;
+    CHECK(bounds(MobType::Zombie, babyLo, babyHi) == 42 && std::fabs(babyLo - 64.0f) < 0.01f);
+    CHECK(babyHi - babyLo < 0.65f * (adultHi - adultLo) && babyHi - babyLo > 0.45f * (adultHi - adultLo));
+    // Riding, its legs come up in front of it: the lowest point is above the feet.
+    float seatedLo, seatedHi;
+    pose.riding = true;
+    bounds(MobType::Zombie, seatedLo, seatedHi);
+    CHECK(seatedLo > babyLo + 0.2f);
+}
+
 static void testRavager() {
     const MobStats& r = mobStats(MobType::Ravager);
     CHECK(r.maxHealth == 100 && r.attackDamage == 12 && r.width == 1.95f && r.height == 2.2f);
@@ -1630,6 +1661,7 @@ int main() {
     testRavager();
     testSkeletonCreeperVindicator();
     testGhastWither();
+    testChickenJockey();
     testCooldownOverlay();
     testLeash();
     std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);

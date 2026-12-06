@@ -213,6 +213,10 @@ SOUND_EVENTS = [
     "entity.wither.shoot",
     "entity.wither.spawn",
     "entity.wither.break_block",
+    "entity.chicken.ambient",
+    "entity.chicken.hurt",
+    "entity.chicken.death",
+    "entity.chicken.step",
 ]
 
 # Steve's mobs: entity texture and SpawnEggItem colours (Items.java). Each team's texture comes from
@@ -226,6 +230,9 @@ MOBS = [
     ("creeper", "textures/entity/creeper/creeper.png", 894731, 0),
     ("vindicator", "textures/entity/illager/vindicator.png", 9804699, 2580065),
     ("ghast", "textures/entity/ghast/ghast.png", 16382457, 12369084),
+    # The chicken jockey's mount (no spawn item: the icon this makes is the kill icon's texture, never shown).
+    # 1.14.4 keeps it at entity/chicken.png; newer versions have it as the temperate variant (the same pixels).
+    ("chicken", ("textures/entity/chicken/chicken_temperate.png", "textures/entity/chicken.png"), 10592673, 16711680),
 ]
 # Leather armour dye colours (DyeColor.RED and BLUE getColorValue), for the teams.
 DYE_RED, DYE_BLUE = 11546150, 3949738
@@ -765,7 +772,9 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         return Image.merge("RGBA", (r.point(lambda c: c * tr // 255), g.point(lambda c: c * tg // 255),
                                     b.point(lambda c: c * tb // 255), a))
     for mob, path, color1, color2 in MOBS:
-        img = read_png(jar, path)
+        img = None
+        for candidate in ((path,) if isinstance(path, str) else path):
+            img = img or read_png(jar, candidate)
         if img is None:
             missing.append(mob)
         else:

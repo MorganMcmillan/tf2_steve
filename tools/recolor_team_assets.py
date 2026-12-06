@@ -44,6 +44,7 @@ TEXTURES = {
     "wither_skeleton": "assets/minecraft/textures/entity/skeleton/wither_skeleton.png",
     "creeper": "assets/minecraft/textures/entity/creeper/creeper.png",
     "vindicator": "assets/minecraft/textures/entity/illager/vindicator.png",
+    "chicken": "assets/minecraft/textures/entity/chicken.png",
     "ghast": "assets/minecraft/textures/entity/ghast/ghast.png",
     "ghast_shooting": "assets/minecraft/textures/entity/ghast/ghast_shooting.png",
     "wither": "assets/minecraft/textures/entity/wither/wither.png",
@@ -178,6 +179,18 @@ def ghast_blu(x, y, h, s, v):
 
 
 ghast_shooting_red, ghast_shooting_blu = ghast_red, ghast_blu
+
+
+# The chicken is grey-white feathers with a pure red comb and wattle and a brown beak and feet. Both
+# teams wash the feathers like the ghast; BLU turns the comb blue too (RED's is already red).
+def chicken_red(x, y, h, s, v):
+    return (2, 0.3 * v, v) if s < 0.15 else None
+
+
+def chicken_blu(x, y, h, s, v):
+    if s < 0.15:
+        return (207, 0.34 * v, v)
+    return (207, s, v) if s > 0.8 and (h <= 20 or h >= 340) else None
 wither_red, wither_blu = wither_skeleton_red, wither_skeleton_blu
 
 
@@ -287,7 +300,7 @@ def main() -> None:
     results["ravager_red"] = recolor(tex["ravager"], ravager_red)
     results["ravager_blu"] = recolor(tex["ravager"], ravager_blu)
     for mob in ("skeleton", "wither_skeleton", "creeper", "vindicator", "ghast", "ghast_shooting", "wither",
-                "wither_invulnerable", "wither_armor"):
+                "wither_invulnerable", "wither_armor", "chicken"):
         results[f"{mob}_red"] = recolor(tex[mob], globals()[f"{mob}_red"])
         results[f"{mob}_blu"] = recolor(tex[mob], globals()[f"{mob}_blu"])
 
@@ -313,7 +326,7 @@ def main() -> None:
     sheets.append(("zombie  BLU(orig) | RED", [tex["zombie"], results["zombie_red"]]))
     sheets.append(("ravager  orig | RED | BLU", [tex["ravager"], results["ravager_red"], results["ravager_blu"]]))
     for mob in ("skeleton", "wither_skeleton", "creeper", "vindicator", "ghast", "ghast_shooting", "wither",
-                "wither_invulnerable", "wither_armor"):
+                "wither_invulnerable", "wither_armor", "chicken"):
         sheets.append((f"{mob}  orig | RED | BLU", [tex[mob], results[f"{mob}_red"], results[f"{mob}_blu"]]))
     build_preview(sheets, args.out / "preview.png")
     print(f"wrote {len(results)} textures and preview.png to {args.out}")

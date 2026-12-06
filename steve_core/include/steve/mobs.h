@@ -20,7 +20,9 @@
 
 namespace steve {
 
-enum class MobType : uint8_t { Zombie, Skeleton, WitherSkeleton, Creeper, Vindicator, Ravager, Ghast, Wither, Count };
+// The mobs with a spawn egg or summon come first: Count of them (the egg cooldowns, the hotbar and the egg grid are
+// sized by it). The chicken is only ever a chicken jockey's mount, so it follows them (Total counts it too).
+enum class MobType : uint8_t { Zombie, Skeleton, WitherSkeleton, Creeper, Vindicator, Ravager, Ghast, Wither, Count, Chicken = Count, Total };
 
 // The ghast and the wither fly: no pathfinding, they steer themselves (GhastEntity.MoveHelperController,
 // WitherEntity.aiStep) and the game moves them with collision.
@@ -291,6 +293,14 @@ Vec3d witherDrag(const Vec3d& velocity, bool onGround);
 // WitherEntity.rotlerp: turn `from` toward `to` by at most `maxStep` degrees.
 float witherRotlerp(float from, float to, float maxStep);
 
+// --- Chicken jockeys ---
+// A baby zombie (ZombieEntity.setBaby) riding a chicken. The zombie egg makes one 5% of the time.
+// The baby is the zombie at half size: EntityType scales its box by 0.5, and its eyes are at 0.93.
+constexpr float kBabyScale = 0.5f;
+constexpr float kBabyEyeHeight = 0.93f;
+// ChickenEntity.positionRider: the rider sits half the chicken's height up its back, 0.1 blocks behind its middle.
+constexpr float kChickenRiderBehind = 0.1f;
+
 // LivingEntity.tickDeath: the body is removed 20 ticks after dying.
 constexpr int kMobDeathTicks = 20;
 // LivingEntity.hurtDuration: the red flash lasts 10 ticks.
@@ -307,6 +317,8 @@ struct MobPose {
     float ageInTicks = 0;      // idle sway
     float attackAnim = 0;      // 0..1 through an arm swing (SwingState::attackAnimAt)
     bool aggressive = false;   // zombie arms raised
+    bool baby = false;         // zombie: BipedModel.young (a 0.75-scale head over a half-size body)
+    bool riding = false;       // zombie: BipedModel.riding, seated astride its mount
     // Ravager: ticks left of its bite, stun and roar (RavagerBrain's counters, less the partial tick),
     // or 0 when not doing it.
     float attackTicks = 0;

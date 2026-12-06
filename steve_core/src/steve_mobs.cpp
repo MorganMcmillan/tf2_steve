@@ -17,7 +17,7 @@ constexpr float kDegToRad = kPi / 180.0f;
 // Attributes (each entity's registerAttributes over SharedMonsterAttributes' and MobEntity's
 // defaults: 20 health, 2 damage, 16 follow range) and EntityType sizes. Eye heights are the
 // entity's getStandingEyeHeight, or 0.85 of the height. Egg colours are SpawnEggItem's.
-const MobStats kMobStats[static_cast<int>(MobType::Count)] = {
+const MobStats kMobStats[static_cast<int>(MobType::Total)] = {
 // The last six columns: speed with a target (RavagerEntity.aiStep lerps to 0.35), maxUpStep,
 // getMaxHeadYRot, ATTACK_KNOCKBACK, the width in the melee reach (RavagerEntity.AttackGoal: 0.1 less) and
 // the attack goal's speed modifier (AbstractSkeletonEntity's melee goal: 1.2).
@@ -33,6 +33,9 @@ const MobStats kMobStats[static_cast<int>(MobType::Count)] = {
     {"ghast",           10,  6,   0.7f,  100,  0,   4.0f, 4.0f,  2.6f,   4.5f,   16382457, 12369084, 0.7f,  0.6f, 75, 0.0f, 4.0f,  1.0f},
     // The wither's damage is its skull's (WitherSkullEntity.onHit: 8); no spawn egg (it's summoned).
     {"wither",          300, 8,   0.6f,  40,   4,   0.9f, 3.5f,  2.975f, 2.0f,   0,        0,        0.6f,  0.6f, 75, 0.0f, 0.9f,  1.0f},
+    // The chicken (ChickenEntity: 4 health, speed 0.25, 0.92 of its height for the eyes) never fights: it carries a jockey.
+    // Its damage is 0 and its egg colours (10592673, 16711680) only name a sprite nobody uses.
+    {"chicken",         4,   0,   0.25f, 16,   0,   0.4f, 0.7f,  0.644f, 1.0f,   10592673, 16711680, 0.25f, 0.6f, 75, 0.0f, 0.4f,  1.0f},
 };
 
 struct V3 {
@@ -84,6 +87,8 @@ struct Placement {
     DyeColor color;
     float stretchXZ = 1.0f, stretchY = 1.0f;  // the creeper's swell (CreeperRenderer.scale)
     float modelShiftY = 0.0f;  // blocks down, inside the model's own space (GhastModel.render's translate 0.6)
+    float partScale = 1.0f;    // a part group's own scale and drop, applied before the renderer's (BipedModel.young)
+    float partShiftY = 0.0f;
 };
 
 // A point in model space (blocks, y down) to grid space: LivingRenderer's scale(-1, -1, 1), the renderer's
@@ -134,6 +139,8 @@ void appendCuboid(const Cuboid& c, const Part* const* chain, int chainLength, co
                 m = rotateRad(m, Axis::Z, part.zRot);
                 m = {m.x + part.x * kPx, m.y + part.y * kPx, m.z + part.z * kPx};
             }
+            m.y += pl.partShiftY;  // glScale, then glTranslate: the point is translated first, then scaled
+            m = {m.x * pl.partScale, m.y * pl.partScale, m.z * pl.partScale};
             world[i] = placeModelPoint(m, pl);
             q.v[i] = MeshVertex{world[i].x, world[i].y, world[i].z, us[i], vs[i]};
         }
@@ -237,9 +244,17 @@ void zombieArms(const MobPose& pose, Biped& b) {
 
 // BipedModel's boxes (old-style 64x32 layout: the left limbs mirror the right ones' texture).
 // SkeletonModel swaps in 2-pixel-thin arms and legs.
-void appendBiped(const Biped& b, const Placement& pl, std::vector<Quad>& out, bool skeletonLimbs = false) {
-    appendCuboid({0, 0, -4, -8, -4, 8, 8, 8, 0.0f, false}, b.head, pl, out);
-    appendCuboid({32, 0, -4, -8, -4, 8, 8, 8, 0.5f, false}, b.hat, pl, out);
+// BipedModel.young (a baby): the head drawn at 0.75 scale, dropped a block, over a body and limbs at half size.
+void appendBiped(const Biped& b, const Placement& adult, std::vector<Quad>& out, bool skeletonLimbs = false, bool baby = false) {
+    Placement pl = adult, head = adult;
+    if (baby) {
+        head.partScale = 0.75f;
+        head.partShiftY = 1.0f;
+        pl.partScale = 0.5f;
+        pl.partShiftY = 1.5f;
+    }
+    appendCuboid({0, 0, -4, -8, -4, 8, 8, 8, 0.0f, false}, b.head, head, out);
+    appendCuboid({32, 0, -4, -8, -4, 8, 8, 8, 0.5f, false}, b.hat, head, out);  // vanilla draws it with the body; it's blank on a zombie
     appendCuboid({16, 16, -4, 0, -2, 8, 12, 4, 0.0f, false}, b.body, pl, out);
     if (skeletonLimbs) {
         appendCuboid({40, 16, -1, -2, -1, 2, 12, 2, 0.0f, false}, b.rightArm, pl, out);
@@ -484,6 +499,33 @@ void appendRavager(const MobPose& pose, const Placement& pl, std::vector<Quad>& 
     appendCuboid({64, 0, -4, 0, -4, 8, 37, 8, 0.0f, true}, leg3, pl, out);
 }
 
+// --- ChickenModel ---
+// Wings stay folded: ChickenRenderer's bob is 0 while it's on the ground, which it always is here.
+void appendChicken(const MobPose& pose, const Placement& pl, std::vector<Quad>& out) {
+    Part head, beak, redThing, body, leg0, leg1, wing0, wing1;
+    head.y = beak.y = redThing.y = 15.0f;
+    head.z = beak.z = redThing.z = -4.0f;
+    head.xRot = beak.xRot = redThing.xRot = pose.headPitch * kDegToRad;
+    head.yRot = beak.yRot = redThing.yRot = pose.headYaw * kDegToRad;
+    body.y = 16.0f;
+    body.xRot = kPi / 2.0f;
+    const float ls = pose.limbSwing * 0.6662f, la = pose.limbSwingAmount;
+    leg0.x = -2.0f; leg0.y = 19.0f; leg0.z = 1.0f;
+    leg0.xRot = std::cos(ls) * 1.4f * la;
+    leg1.x = 1.0f; leg1.y = 19.0f; leg1.z = 1.0f;
+    leg1.xRot = std::cos(ls + kPi) * 1.4f * la;
+    wing0.x = -4.0f; wing0.y = 13.0f;
+    wing1.x = 4.0f; wing1.y = 13.0f;
+    appendCuboid({0, 0, -2, -6, -2, 4, 6, 3, 0.0f, false}, head, pl, out);
+    appendCuboid({14, 0, -2, -4, -4, 4, 2, 2, 0.0f, false}, beak, pl, out);
+    appendCuboid({14, 4, -1, -2, -3, 2, 2, 2, 0.0f, false}, redThing, pl, out);
+    appendCuboid({0, 9, -3, -4, -3, 6, 8, 6, 0.0f, false}, body, pl, out);
+    appendCuboid({26, 0, -1, 0, -3, 3, 5, 3, 0.0f, false}, leg0, pl, out);
+    appendCuboid({26, 0, -1, 0, -3, 3, 5, 3, 0.0f, false}, leg1, pl, out);
+    appendCuboid({24, 13, 0, 0, -3, 1, 4, 6, 0.0f, false}, wing0, pl, out);
+    appendCuboid({24, 13, -1, 0, -3, 1, 4, 6, 0.0f, false}, wing1, pl, out);
+}
+
 // --- GhastModel ---
 // A 16-pixel cube with nine tentacles hanging from its underside, their lengths from Random(1660), swaying.
 void appendGhast(const MobPose& pose, const Placement& pl, std::vector<Quad>& out) {
@@ -541,7 +583,7 @@ float witherScale(float invulnerableTicks) {
 
 const MobStats& mobStats(MobType type) {
     const int i = static_cast<int>(type);
-    return kMobStats[i >= 0 && i < static_cast<int>(MobType::Count) ? i : 0];
+    return kMobStats[i >= 0 && i < static_cast<int>(MobType::Total) ? i : 0];
 }
 
 float mobGroundSpeed(float movementSpeedAttribute, float speedModifier) {
@@ -958,10 +1000,26 @@ void appendMobQuads(MobType type, const MobPose& pose, std::vector<Quad>& out) {
             pl.texture = Texture::Zombie;
             pl.texW = 64;
             pl.texH = 64;
-            applyDeath(pose.deathTicks, 0.5f, pl);
+            applyDeath(pose.deathTicks, pose.baby ? 0.25f : 0.5f, pl);
             Biped b = bipedSetupAnim(pose);
             zombieArms(pose, b);
-            appendBiped(b, pl, out);
+            if (pose.riding) {
+                // BipedModel.riding: the legs out in front, a little apart.
+                b.rightLeg.xRot = b.leftLeg.xRot = -1.4137167f;
+                b.rightLeg.yRot = kPi / 10.0f;
+                b.leftLeg.yRot = -kPi / 10.0f;
+                b.rightLeg.zRot = 0.07853982f;
+                b.leftLeg.zRot = -0.07853982f;
+            }
+            appendBiped(b, pl, out, false, pose.baby);
+            break;
+        }
+        case MobType::Chicken: {
+            pl.texture = Texture::Chicken;
+            pl.texW = 64;
+            pl.texH = 32;
+            applyDeath(pose.deathTicks, 0.2f, pl);
+            appendChicken(pose, pl, out);
             break;
         }
         case MobType::Skeleton:
