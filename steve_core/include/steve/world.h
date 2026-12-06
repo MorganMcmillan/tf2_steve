@@ -182,6 +182,8 @@ struct ArrowState {
     bool crit = false;
     bool onFire = false;
     bool inGround = false;
+    bool stuckInBlock = false;  // false when stuck in a brush or entity: it stays until the engine removes it
+    BlockPos stuckBlock;        // the block it is stuck in; it falls out if that block goes
     int ownerId = -1;
 };
 

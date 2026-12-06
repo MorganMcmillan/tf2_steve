@@ -861,6 +861,13 @@ static void testArrows() {
     CHECK(res.block == (BlockPos{5, 0, 0}));
     CHECK(a.inGround);
 
+    // Stuck in a wall: it stays put, with no re-hit, until that block goes.
+    for (int i = 0; i < 40; ++i) CHECK(w.tickArrow(a).kind == ArrowTickResult::Kind::Flying);
+    CHECK(a.inGround && !w.getBlockState({5, 0, 0}).isAir());
+    w.removeBlock({5, 0, 0});
+    w.tickArrow(a);
+    CHECK(!a.inGround);
+
     // A burning arrow lights TNT.
     place(w, h, {5, 0, 3}, BlockState::tnt());
     ArrowState fire;

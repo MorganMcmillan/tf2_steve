@@ -92,9 +92,9 @@ bool isMeleeJumpCrit(const MeleeState& s) {
 ArrowTickResult SteveWorld::tickArrow(ArrowState& arrow) {
     ArrowTickResult result;
     if (arrow.inGround) {
-        // Stuck arrows fall out when the block they're in disappears.
-        const BlockPos at = BlockPos::containing(arrow.pos);
-        if (getBlockState(at).isAir() && !hooks_.worldClip(arrow.pos, arrow.pos + Vec3d{0, -0.06, 0})) {
+        // Stuck arrows fall out when the block they're in disappears. (The arrow itself sits in the air
+        // cell in front of the block, so its own cell is not the test.)
+        if (arrow.stuckInBlock && getBlockState(arrow.stuckBlock).isAir()) {
             arrow.inGround = false;
             arrow.delta = {arrow.delta.x * (random_.nextFloat() * 0.2f), arrow.delta.y * (random_.nextFloat() * 0.2f),
                            arrow.delta.z * (random_.nextFloat() * 0.2f)};
@@ -112,14 +112,14 @@ ArrowTickResult SteveWorld::tickArrow(ArrowState& arrow) {
     const bool hitBlock = hit.kind == ArrowTickResult::Kind::HitBlock;
     const bool hitWorld = hit.kind == ArrowTickResult::Kind::HitWorld;
     if (hitBlock || hitWorld) {
-        // onHit(BLOCK): stop just short of the surface and stick.
+        // Stick exactly where the trace hit the surface (as a Huntsman arrow does).
         const Vec3d hitPos = hit.location;
-        const Vec3d d = hitPos - arrow.pos;
-        const double len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-        arrow.delta = d;
-        if (len > 0) arrow.pos = arrow.pos - d * (0.05f / len);
+        arrow.delta = hitPos - arrow.pos;
+        arrow.pos = hitPos;
         arrow.inGround = true;
         arrow.crit = false;
+        arrow.stuckInBlock = hitBlock;
+        arrow.stuckBlock = hit.block;
         result.location = hitPos;
         if (hitBlock) {
             result.kind = ArrowTickResult::Kind::HitBlock;
