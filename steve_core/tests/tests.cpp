@@ -1584,11 +1584,13 @@ static void testMobs() {
 
 static void testLeash() {
     const LeashTick pull = leashTick({0, 0, 0}, {8, 0, 0});
-    CHECK(!pull.walk && pull.pull.x == 0.4 && pull.pull.y == 0.0 && pull.pull.z == 0.0);
-    CHECK(leashTick({0, 0, 0}, {30, 0, 0}).pull.x == 0.4);  // no snapping, however far
+    CHECK(pull.pull.x == 0.4 && pull.pull.y == 0.0 && pull.pull.z == 0.0);
+    CHECK(pull.walk && pull.walkTo.x == 6.0);  // still walking to the holder while pulled
+    const LeashTick far = leashTick({0, 0, 0}, {30, 0, 0});
+    CHECK(far.pull.x == 0.4 && far.walk && far.walkTo.x == 28.0);  // no snapping, however far
     CHECK(leashTick({0, 0, 0}, {-8, 0, 0}).pull.x == -0.4);
     const LeashTick walk = leashTick({0, 0, 0}, {4, 0, 0});
-    CHECK(walk.walk && walk.walkTo.x == 2.0);
+    CHECK(walk.walk && walk.walkTo.x == 2.0 && walk.pull.x == 0.0);
     CHECK(leashTick({0, 0, 0}, {1, 0, 0}).walkTo.x == 0.0);  // closer than the slack: stays put
 }
 
