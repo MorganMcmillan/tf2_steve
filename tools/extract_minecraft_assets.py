@@ -29,7 +29,7 @@ Output (inside --out, ready to merge into a Source mod folder):
   scripts/game_sounds_steve.txt      soundscript: Steve.<minecraft.event.name>
   steve_assets_manifest.json         what was extracted, from which version
 
-The default version is 1.14.4, the version the code was ported from. Other
+The default version is 26.3. Other
 versions work too: 1.12 (legacy texture names), 1.13-1.20.1 (sheet HUD) and
 1.20.2+ (sprite HUD, re-assembled into the 1.14 sheet layout). 1.21.5+ has a
 finished texture for every spawn egg, including the Wither's; older versions get tinted eggs and a soul sand
@@ -46,6 +46,7 @@ import io
 import json
 import os
 import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -63,7 +64,7 @@ try:
 except ImportError:  # pragma: no cover
     sys.exit("This script needs Pillow: python -m pip install Pillow")
 
-DEFAULT_VERSION = "1.14.4"
+DEFAULT_VERSION = "26.3"
 USER_AGENT = "steve-asset-extractor/1.0"
 
 # --------------------------------------------------------------------------
@@ -118,6 +119,27 @@ WIDGETS_SPRITES = [
     ("hud/hotbar", 0, 0, 182, 22),
     ("hud/hotbar_selection", 0, 22, 24, 22),
 ]
+
+# Block sounds are raised so their loudest sample reaches this level (dBFS); Source can't boost a sound past its volume.
+BLOCK_SOUND_PEAK_DB = -1.0
+
+
+def peak_normalize(ffmpeg: str, wav: Path, target_db: float) -> None:
+    """Scale a wav in place so its peak sample sits at target_db. Two passes: measure, then apply the gain."""
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    probe = subprocess.run([ffmpeg, "-hide_banner", "-i", str(wav), "-af", "volumedetect", "-f", "null", "-"],
+                           capture_output=True, text=True, creationflags=flags)
+    m = re.search(r"max_volume: (-?[\d.]+) dB", probe.stderr)
+    if not m:
+        return
+    gain = target_db - float(m.group(1))
+    if abs(gain) < 0.05:
+        return
+    tmp = wav.with_name(wav.stem + ".norm.wav")
+    subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(wav), "-af", f"volume={gain:.2f}dB",
+                    "-sample_fmt", "s16", str(tmp)], check=True, creationflags=flags)
+    tmp.replace(wav)
+
 
 # Minecraft sound events Steve uses (steve::WorldEventType and weapons).
 SOUND_EVENTS = [
@@ -1108,6 +1130,8 @@ def extract_sounds(source: Source, out: Path, manifest: dict) -> None:
                     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(ogg), "-ac", "1",
                                     "-ar", "44100", "-sample_fmt", "s16", str(wav)], check=True,
                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # no console flashing from the windowless importer
+                    if event.startswith("block."):
+                        peak_normalize(ffmpeg, wav, BLOCK_SOUND_PEAK_DB)  # Minecraft's block sounds are recorded quietly; Source can't boost them
                     converted[name] = wav_rel
                     manifest["files"].append(f"sound/{wav_rel}")
                 entries.append((wav_rel, float(s.get("volume", 1.0)), float(s.get("pitch", 1.0))))
