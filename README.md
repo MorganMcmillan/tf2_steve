@@ -17,7 +17,7 @@ The Crafter can spend metal to place blocks in the world. These can be used to b
 - **Rails and minecarts** are transport for the whole team. Rails are a secondary, with up-rails and down-rails alongside. Right-click a rail to ride it, and riders can keep shooting. Placing rails is simplified so you can quickly set up infrastructure.
 - **TNT** is placed for metal and lit with **flint and steel** (free, and only available with TNT). Explosions and fire set it off too, so lines of TNT chain, and blasts throw lit TNT and minecarts around, which makes TNT cannons possible. You can also use flint and steel to light the ground, creating traps.
 - Blocks can't be placed inside players, in no-build zones, or in respawn rooms. The attacking team can't build during setup.
-- Left click breaks blocks. All damage to blocks is shared, so enemies and friendly fire can tear structures down faster than the Crafter can rebuild them. That is the class's intended weakness.
+- Left click breaks blocks, and mining one gives back its metal (except TNT). All damage to blocks is shared, so enemies and friendly fire can tear structures down faster than the Crafter can rebuild them. That is the class's intended weakness.
 
 ### Weapons
 - **Bow** (stock): hold to draw. A full draw is a mini-crit arrow. Alternate **Multishot Crossbow**: three mini-crit arrows in a spread, but slower to fire.
