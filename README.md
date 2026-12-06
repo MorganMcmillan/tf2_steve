@@ -30,7 +30,7 @@ The Crafter's secondary slot can hold a **spawn egg**. Right-click the ground to
 
 | Mob | Role |
 | --- | --- |
-| Zombie | Short cooldown. Cheap distraction. One time in twenty it's a chicken jockey: a faster baby zombie on a chicken that can't be hurt and stays on the map after the baby dies. |
+| Zombie | Short cooldown. Cheap distraction. One time in twenty it's a chicken jockey: a faster baby zombie on a chicken that can't be hurt. The chicken stays after the baby dies, until its Crafter stops playing the class. |
 | Skeleton | Keeps its distance and shoots arrows. |
 | Wither Skeleton | Hits hard and makes its victim bleed. |
 | Creeper | Hisses, then explodes: hits several enemies and breaks blocks. |
