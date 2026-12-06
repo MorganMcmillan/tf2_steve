@@ -98,7 +98,23 @@ Base stats, in `steve_core`:
 - `steve_core/src/steve_mobs.cpp`, `kMobStats` (line 20): each mob's base health, speed and attack numbers.
 - `steve_core/include/steve/mobs.h`: timings and radii, including the ravager (lines 104-106), vindicator (134-136), creeper (169-170) and wither (255-261).
 
-Mob health is scaled from Steve's max health by `mobTf2Scale` (`steve_core/include/steve/mobs.h`, line 57). Changing `health_max` changes mob health too.
+### Mob health
+
+Each mob's base health is the `hp` column of `kMobStats`, in Minecraft half-hearts (2 per heart). It is converted to TF2 health with `mobTf2Scale` (`steve_core/include/steve/mobs.h`, line 57): TF2 health = `hp` × Steve's max health ÷ 20, rounded. At the default `health_max` of 160 that is × 8. Changing `health_max` changes every mob's health too.
+
+| Mob | `hp` (half-hearts) | Hearts | TF2 health at 160 |
+| --- | --- | --- | --- |
+| Zombie | 20 | 10 | 160 |
+| Skeleton | 20 | 10 | 160 |
+| Wither skeleton | 20 | 10 | 160 |
+| Creeper | 20 | 10 | 160 |
+| Vindicator | 24 | 12 | 192 |
+| Ravager | 100 | 50 | 800 |
+| Ghast | 10 | 5 | 80 |
+| Wither | 300 | 150 | 2400 (spawns at a third, 800, and is invulnerable while growing) |
+| Chicken | 4 | 2 | 32 (never fights; it carries a jockey) |
+
+The wither's spawn health is set in `steve_mob_server.cpp` (`makeInvulnerable`), not in `kMobStats`, so change its table value and that code together.
 
 ## Presentation only
 
