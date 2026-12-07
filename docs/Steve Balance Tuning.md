@@ -39,17 +39,17 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp`:
 
 | Value | ConVar | Default |
 | --- | --- | --- |
-| Arrow damage per half-heart | `steve_arrow_damage_scale` | 7 |
-| Sword damage at full swing | `steve_sword_damage` | 45 |
+| Arrow damage scale | `steve_arrow_damage_scale` | 1 |
+| Sword damage scale | `steve_sword_damage_scale` | 1 |
 | Sword reach (blocks) | `steve_sword_reach` | 3 |
-| Ender pearl fall damage | `steve_pearl_damage` | 35 |
+| Ender pearl fall damage scale | `steve_pearl_damage_scale` | 1 |
 | Ender pearl cooldown (s) | `steve_pearl_cooldown` | 1 |
 | Fireball cooldown (s) | `steve_fireball_cooldown` | 1 |
-| Fireball blast damage | `steve_fireball_damage` | 90 |
+| Fireball blast damage scale | `steve_fireball_damage_scale` | 1 |
 | Fireball blast radius (Hammer units) | `steve_fireball_radius` | 146 |
 | Spawn egg cooldowns (s) | `steve_egg_cooldown_<mob>` | zombie 3, skeleton 8, wither skeleton 60, creeper 12, vindicator 45, ravager 90, ghast 30, wither 200 |
 
-Steve's own weapons do not scale with his max health. Their damage and cooldowns are the fixed values above, so raising `health_max` leaves them alone. Mob damage does scale with his health (see Mobs).
+Weapon damage is Minecraft's half-hearts × Steve's max health ÷ 20 × the scale above, the same conversion mobs use (`steve::mobTf2Scale`, via `SteveTfScale()` in `steve_weapons_server.cpp`). So raising `health_max` raises his weapon damage along with mob health and damage, and a scale of 1 means exactly Minecraft's hearts. The base half-hearts are the sword's `kSwordDamage` (6, the iron sword), the pearl's `kPearlFallDamage` (5, a quarter of his health at any `health_max`), the fireball's `kFireballImpactDamage` (6, applied to the whole rocket-style blast) and the bow's and crossbow's arrow physics. At 160 health that is 48 for a full-strength sword swing, 40 for a pearl and 48 for a fireball. Arrow damage to blocks is a fixed 10.5 and does not scale. The fireball's radius is still a Soldier rocket's.
 
 Minecraft-derived constants, in `steve_core/include/steve/weapons.h`. These are not ConVars, so changing them needs a rebuild:
 
@@ -68,6 +68,7 @@ Minecraft-derived constants, in `steve_core/include/steve/weapons.h`. These are 
 | Fireball acceleration | 72 | 0.1 |
 | Fireball inertia | 73 | 0.95 |
 | Sword attack speed | 89 | 1.6 |
+| Sword damage (half-hearts) | 90 | 6 |
 
 The item scripts in `source-sdk-2013/game/mod_tf/scripts/items/items_steve.txt` and `tf_weapon_steve_*.txt` set each weapon's slot, icon and class use. Their `Damage` fields are 0 and do not set damage.
 
@@ -120,7 +121,7 @@ The wither's spawn health is set in `steve_mob_server.cpp` (`makeInvulnerable`),
 
 ### Mob damage
 
-Mob damage uses the same scale as mob health. Each hit is `dmg` from `kMobStats` (which includes the held weapon) × TF2 scale × that mob's `steve_mob_*_damage_scale` ConVar. The ConVar defaults are Minecraft units scaled for the default 160 health (× 8), so a zombie's 3 half-hearts is 24 TF2 damage. Raising Steve's `health_max` therefore raises mob damage, bleed, the ravager's roar and the wither's blasts, as well as mob health. Steve's weapons don't use this scale (see Weapons).
+Mob damage uses the same scale as mob health. Each hit is `dmg` from `kMobStats` (which includes the held weapon) × TF2 scale × that mob's `steve_mob_*_damage_scale` ConVar. The ConVar defaults are Minecraft units scaled for the default 160 health (× 8), so a zombie's 3 half-hearts is 24 TF2 damage. Raising Steve's `health_max` therefore raises mob damage, bleed, the ravager's roar and the wither's blasts, as well as mob health. His weapons use the same scale (see Weapons).
 
 ## Presentation only
 

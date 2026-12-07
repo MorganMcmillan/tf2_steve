@@ -27,7 +27,7 @@ Paths are under `source-sdk-2013/src/game/` unless they start with `steve_core/`
 | 9 | Wool blocks bullets and sentry fire | `steve_grid_server.cpp` (shot and building collision) |
 | 10 | Enemy Pyros ignite wool/TNT; a Pyro's airblast extinguishes fire | `steve_grid_server.cpp` (flame ignite and airblast block) |
 | 11 | Blocks cost metal; Dispensers and ammo packs refill it | `Steve_CostOf` and `canAfford` in `steve_grid_server.cpp` |
-| 12 | Ender pearl teleports; costs 35 health | `steve_pearl_damage` in `steve_weapons_server.cpp` |
+| 12 | Ender pearl teleports; costs a quarter of your health | `kPearlFallDamage` (5 of 20 half-hearts) in `steve_core/include/steve/weapons.h`, `steve_pearl_damage_scale` in `steve_weapons_server.cpp` |
 | 13-16 | Wither is the Ubercharge-style stalemate breaker; opening blast; invulnerable while growing for 11 seconds; shield at half health halves bullets | Wither section of `server/tf/steve/steve_mob_server.cpp` (`makeInvulnerable`, "220 ticks" = 11 s; shield around the `isPowered` and `invulnerable()` checks) |
 | 17, 18 | Creeper blast hits everyone nearby and breaks blocks | `steve_mob_server.cpp` (creeper explosion, radius 3) |
 | 19 | Zombie egg has the shortest cooldown | `steve_egg_cooldown_*` ConVars in `steve_weapons_server.cpp` (zombie is the lowest). Re-check the whole list whenever any cooldown changes |
@@ -70,7 +70,7 @@ The item descriptions in the same file (`Steve_Item_*_Desc`) quote numbers too a
 | `Steve_Item_EggRavager_Desc` | N second cooldown | `steve_egg_cooldown_ravager` |
 | `Steve_Item_EggGhast_Desc` | N second cooldown | `steve_egg_cooldown_ghast` |
 | `Steve_Item_SummonWither_Desc` | N second cooldown; grows 11 seconds | `steve_egg_cooldown_wither`; Wither growth ticks in `steve_mob_server.cpp` |
-| `Steve_Item_Fireball_Desc`, `Steve_Item_EnderPearl_Desc` | cooldown or health cost if quoted | `steve_fireball_cooldown`, `steve_pearl_cooldown`, `steve_pearl_damage` |
+| `Steve_Item_Fireball_Desc`, `Steve_Item_EnderPearl_Desc` | cooldown or health cost if quoted | `steve_fireball_cooldown`, `steve_pearl_cooldown`, `steve_pearl_damage_scale` |
 
 All the `steve_egg_cooldown_*` ConVars are in `server/tf/steve/steve_weapons_server.cpp`. Quote the default value in plain words ("3 second cooldown"). The ConVars can be changed on a server, so the text describes the shipped default.
 

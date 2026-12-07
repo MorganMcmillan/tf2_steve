@@ -87,6 +87,7 @@ void fireballRedirect(FireballState& fireball, const Vec3d& dir, int newOwnerId,
 // PlayerEntity.getAttackStrengthScale: recharge 0..1. Swords have attack
 // speed 1.6, so a full swing takes 12.5 ticks.
 constexpr float kSwordAttackSpeed = 1.6f;
+constexpr float kSwordDamage = 6.0f;  // iron sword, half-hearts: 1 + (3 + IRON's 2); at full attack strength
 float attackStrengthScale(int ticksSinceLastSwing, float attackSpeed = kSwordAttackSpeed, float adjustTicks = 0.5f);
 
 struct MeleeState {

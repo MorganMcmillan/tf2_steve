@@ -39,7 +39,7 @@ The Crafter's secondary slot can hold a **spawn egg**. Right-click the ground to
 | Ghast | Floats overhead and fires explosive fireballs. |
 | **Wither** | Your equivalent of an Ubercharge. Invulnerable while it grows for 11 seconds, then bursts out with a huge explosion and hunts enemies from above. |
 
-Cooldowns and numbers are ConVars (`steve_egg_cooldown_*`, `steve_pearl_damage`, `steve_mob_creeper_fuse_speed`, and others), so servers can tune them.
+Cooldowns and numbers are ConVars (`steve_egg_cooldown_*`, `steve_pearl_damage_scale`, `steve_mob_creeper_fuse_speed`, and others), so servers can tune them.
 
 ### Skins and name tags
 - **Account skins:** a Crafter whose TF2 name is a Minecraft username is drawn with that account's skin, including its second layer and slim arms. You and other account skins will be wearing dyed leather armor so you can still recognize who's on which team. Everyone else uses Steve's skin. Client settings: `steve_leather_armor_team` and `steve_leather_armor_enemy` choose whose armor you see; `steve_leather_armor 0` turns it off for everyone. 
