@@ -840,6 +840,10 @@ static void testWeapons() {
     m.onGround = true;
     CHECK(!isMeleeJumpCrit(m));
     m.onGround = false;
+    m.airSeconds = 0.1f;  // not in the air long enough yet
+    CHECK(!isMeleeJumpCrit(m, 0.2f));
+    m.airSeconds = 0.3f;
+    CHECK(isMeleeJumpCrit(m, 0.2f));
     m.isPassenger = true;  // riding a minecart
     CHECK(!isMeleeJumpCrit(m));
     m.isPassenger = false;

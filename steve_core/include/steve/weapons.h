@@ -97,10 +97,11 @@ struct MeleeState {
     bool inWater = false;
     bool isPassenger = false;     // riding a minecart
     bool sprinting = false;
+    float airSeconds = 0.0f;      // how long he has been off the ground
 };
-// The sword crit condition: Steve is in the air (not on ground, ladder, in water or riding), regardless of
-// whether he is rising or falling. Steve turns it into a full TF2 crit.
-bool isMeleeJumpCrit(const MeleeState& s);
+// The sword crit condition: Steve has been in the air (not on ground, ladder, in water or riding) for at
+// least minAirSeconds, regardless of whether he is rising or falling. Steve turns it into a full TF2 crit.
+bool isMeleeJumpCrit(const MeleeState& s, float minAirSeconds = 0.0f);
 // Damage multiplier from attack strength: 0.2 + s^2 * 0.8.
 inline float meleeStrengthMultiplier(float s) { return 0.2f + s * s * 0.8f; }
 
