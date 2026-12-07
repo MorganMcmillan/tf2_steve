@@ -102,11 +102,38 @@ int placementAttempts(const BlockGrid& grid, const PlacementHit& hit, BlockState
     return 2;
 }
 
+bool ladderCanSurvive(const BlockGrid& grid, const PlacementWorld* world, const BlockPos& cell, Direction facing) {
+    const BlockPos wall = cell.relative(opposite(facing));
+    return grid.getBlockState(wall).isFullBlock() || (world && world->worldSupportsWall(wall, facing));
+}
+
+bool ladderStateForPlacement(const BlockGrid& grid, const PlacementWorld& world, const BlockPos& cell, Direction clickedFace,
+                             Direction look, BlockState& out) {
+    // The clicked face first (a ladder on a wall faces away from it), then Direction.orderedByNearest's
+    // horizontal order: the way Steve looks is the way the wall is, so the ladder faces back at him.
+    const Direction order[5] = {clickedFace, opposite(look), Direction::North, Direction::South, Direction::West};
+    Direction tried[6];
+    int n = 0;
+    auto consider = [&](Direction d) {
+        if (axisOf(d) == Axis::Y) return false;
+        for (int i = 0; i < n; ++i)
+            if (tried[i] == d) return false;
+        tried[n++] = d;
+        if (!ladderCanSurvive(grid, &world, cell, d)) return false;
+        out = BlockState::ladder(d);
+        return true;
+    };
+    for (Direction d : order)
+        if (consider(d)) return true;
+    return consider(Direction::East);
+}
+
 BlockState stateForPlacement(BlockType type, DyeColor teamColor) {
     switch (type) {
         case BlockType::Wool: return BlockState::wool(teamColor);
         case BlockType::Tnt: return teamColor == DyeColor::Blue ? BlockState::tntBlue() : BlockState::tnt();
         case BlockType::Rail: return BlockState::rail(RailShape::NorthSouth);
+        case BlockType::Ladder: return BlockState::ladder(Direction::North);  // see ladderStateForPlacement
         case BlockType::Air: break;
     }
     return BlockState::air();
@@ -115,7 +142,7 @@ BlockState stateForPlacement(BlockType type, DyeColor teamColor) {
 PlaceResult tryPlace(BlockGrid& grid, const PlacementWorld& world, const PlacementHit& hit, BlockState state,
                      BlockPos* placedAt) {
     BlockPos cell;
-    const PlaceResult result = validatePlacement(grid, world, hit, state, &cell);
+    const PlaceResult result = validatePlacement(grid, world, hit, state, &cell, &state);
     if (result != PlaceResult::Placed) return result;
     grid.setBlockState(cell, state);  // BlockItem.placeBlock -> World.setBlock
     if (placedAt) *placedAt = cell;
@@ -123,7 +150,7 @@ PlaceResult tryPlace(BlockGrid& grid, const PlacementWorld& world, const Placeme
 }
 
 PlaceResult validatePlacement(const BlockGrid& grid, const PlacementWorld& world, const PlacementHit& hit,
-                              BlockState state, BlockPos* cellOut) {
+                              BlockState state, BlockPos* cellOut, BlockState* stateOut) {
     BlockPos cell = targetCell(grid, hit);
     // Brush hit: if the cell is buried in the surface, push it out along the
     // surface normal (up to two cells) instead of refusing.
@@ -143,7 +170,9 @@ PlaceResult validatePlacement(const BlockGrid& grid, const PlacementWorld& world
     // hard in playtesting. The whole cell, not just the shape.
     if (state.isRail() && world.intersectsWorldGeometry(sunkTest ? sunkCellBox(cell, hit.face) : cellBox(cell)))
         return PlaceResult::IntersectsWorld;
+    if (state.isLadder() && !ladderStateForPlacement(grid, world, cell, hit.face, hit.look, state)) return PlaceResult::NoSupport;
     if (!world.canAfford(state)) return PlaceResult::CannotAfford;
+    if (stateOut) *stateOut = state;
     return PlaceResult::Placed;  // valid; nothing inserted yet
 }
 

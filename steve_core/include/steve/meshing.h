@@ -58,6 +58,7 @@ enum class Texture : uint8_t {
     // Leather armour on players with their own skin (entity/equipment): layers 1 (helmet, chestplate, boots)
     // and 2 (leggings), the base dyed in each team's colour (Quad::color picks red or blue) and the undyed overlay.
     ArmorLeather1, ArmorLeather1Overlay, ArmorLeather2, ArmorLeather2Overlay,
+    Ladder,                                  // ladder
 };
 
 struct MeshVertex {

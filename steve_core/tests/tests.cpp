@@ -208,6 +208,30 @@ static void testPlacementOffLattice() {
     CHECK(at == (BlockPos{5, 1, 5}));
 }
 
+static void testLadders() {
+    BlockGrid g;
+    FakeWorld w;
+    // Hanging on a wool wall at x=5: clicking its west face puts the ladder in x=4, facing west.
+    g.setBlockState({5, 3, 5}, BlockState::wool(DyeColor::Red));
+    PlacementHit hit{PlacementHit::Layer::Grid, {5.0, 3.5, 5.5}, Direction::West, {5, 3, 5}, Direction::North};
+    BlockPos at;
+    BlockState placed;
+    CHECK(validatePlacement(g, w, hit, BlockState::ladder(Direction::North), &at, &placed) == PlaceResult::Placed);
+    CHECK(at == (BlockPos{4, 3, 5}) && placed == BlockState::ladder(Direction::West));
+    CHECK(BlockState::ladder(Direction::West).isLadder() && BlockState::ladder(Direction::West).facing() == Direction::West);
+    // The slab hugs the wall behind it, and a ladder has no collision.
+    CHECK(BlockState::ladder(Direction::West).outlineShape().box->minX == 13.0 / 16.0);
+    CHECK(BlockState::ladder(Direction::West).collisionShape().isEmpty());
+    // No wall, no ladder: the floor brush is no wall either.
+    PlacementHit open{PlacementHit::Layer::Cell, {8.5, 3.5, 8.5}, Direction::Up, {8, 3, 8}};
+    CHECK(validatePlacement(g, w, open, BlockState::ladder(Direction::North), &at, &placed) == PlaceResult::NoSupport);
+    // Looking at a wall from the side picks the facing that has one behind it.
+    PlacementHit cell{PlacementHit::Layer::Cell, {4.5, 3.5, 5.5}, Direction::Up, {4, 3, 5}};
+    cell.look = Direction::East;  // looking east at the wool, so the ladder faces west
+    CHECK(validatePlacement(g, w, cell, BlockState::ladder(Direction::North), &at, &placed) == PlaceResult::Placed);
+    CHECK(placed == BlockState::ladder(Direction::West));
+}
+
 static void testPlacement() {
     BlockGrid g;
     FakeWorld w;
@@ -1667,6 +1691,7 @@ int main() {
     testRaycast();
     testPlacement();
     testPlacementOffLattice();
+    testLadders();
     testRailExtension();
     testMining();
     testJavaRandom();

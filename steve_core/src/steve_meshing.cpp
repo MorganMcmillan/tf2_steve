@@ -174,6 +174,24 @@ void appendRail(const BlockPos& pos, RailShape shape, std::vector<Quad>& out) {
     out.push_back(q);
 }
 
+void appendLadder(const BlockPos& pos, Direction facing, std::vector<Quad>& out) {
+    // blockstates/ladder.json -> block/ladder: one plane against the wall behind a north-facing ladder
+    // (z = 15.2/16), shown from both sides; "y" turns it for the other facings.
+    const float z = 15.2f / 16.0f;
+    Quad q;
+    q.v = {{{1, 0, z, 0, 1}, {0, 0, z, 1, 1}, {0, 1, z, 1, 0}, {1, 1, z, 0, 0}}};
+    rotateY(q.v, facing == Direction::East ? 90 : facing == Direction::South ? 180 : facing == Direction::West ? 270 : 0);
+    offset(q.v, pos);
+    q.texture = Texture::Ladder;
+    q.color = DyeColor::White;
+    q.face = facing;
+    q.shade = faceShade(facing);
+    q.cutout = true;
+    q.doubleSided = true;
+    q.block = pos;
+    out.push_back(q);
+}
+
 }  // namespace
 
 void appendBlockQuads(const BlockGrid* grid, const BlockPos& pos, BlockState state, std::vector<Quad>& out) {
@@ -188,6 +206,9 @@ void appendBlockQuads(const BlockGrid* grid, const BlockPos& pos, BlockState sta
             return;
         case BlockType::Rail:
             appendRail(pos, state.railShape(), out);
+            return;
+        case BlockType::Ladder:
+            appendLadder(pos, state.facing(), out);
             return;
     }
 }

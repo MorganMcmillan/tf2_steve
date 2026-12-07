@@ -82,6 +82,8 @@ public:
     virtual ~WorldHooks() = default;
     // A brush directly below `cell` provides a solid top face.
     virtual bool worldSupportsFloor(const BlockPos& cell) const = 0;
+    // A brush covers the side of `cell` that `face` points at, so a ladder can hang on it.
+    virtual bool worldSupportsWall(const BlockPos& /*cell*/, Direction /*face*/) const { return false; }
     // Any brush or static prop overlaps the cell.
     virtual bool cellInsideWorldGeometry(const BlockPos& cell) const = 0;
     // VoxelShapes.collide against world geometry: move `box` along one axis
@@ -109,7 +111,7 @@ public:
 // TF2 damage against blocks (replaces Minecraft mining). Values are TBD in the
 // design doc, so they are configuration.
 struct BlockHealthConfig {
-    float wool = 100, tnt = 25, rail = 40;
+    float wool = 100, tnt = 25, rail = 40, ladder = 40;
     // Design doc open question: enemy damage either breaks TNT quietly (like
     // stickies) or lights it. Teammates never set it off either way.
     bool enemyDamageIgnitesTnt = false;

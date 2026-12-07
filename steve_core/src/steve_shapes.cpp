@@ -84,6 +84,14 @@ Shape BlockState::outlineShape() const {
         case BlockType::Rail:
             // AbstractRailBlock.HALF_BLOCK_AABB / FLAT_AABB
             return {isAscending(railShape()) ? AABB::box(0, 0, 0, 16, 8, 16) : AABB::box(0, 0, 0, 16, 2, 16)};
+        case BlockType::Ladder:
+            // LadderBlock.EAST_AABB .. NORTH_AABB: a 3/16 slab against the wall behind it.
+            switch (facing()) {
+                case Direction::North: return {AABB::box(0, 0, 13, 16, 16, 16)};
+                case Direction::South: return {AABB::box(0, 0, 0, 16, 16, 3)};
+                case Direction::West: return {AABB::box(13, 0, 0, 16, 16, 16)};
+                default: return {AABB::box(0, 0, 0, 3, 16, 16)};
+            }
     }
     return Shape::empty();
 }

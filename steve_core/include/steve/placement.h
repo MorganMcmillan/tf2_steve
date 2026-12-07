@@ -26,6 +26,8 @@ public:
     virtual bool intersectsWorldGeometry(const AABB& box) const = 0;
     // A brush directly below `cell` gives a solid top face, so a rail can sit in `cell`.
     virtual bool worldSupportsFloor(const BlockPos& cell) const = 0;
+    // A brush covers the side of `cell` that `face` points at, so a ladder can hang on it (LadderBlock.canAttachTo).
+    virtual bool worldSupportsWall(const BlockPos& /*cell*/, Direction /*face*/) const { return false; }
     // Enough metal for the block.
     virtual bool canAfford(BlockState state) const = 0;
 };
@@ -36,6 +38,7 @@ enum class PlaceResult {
     PlayerInside,
     NoBuildZone,
     IntersectsWorld,    // rails only
+    NoSupport,          // a ladder with no wall to hang on
     CannotAfford,
 };
 
@@ -47,6 +50,7 @@ struct PlacementHit {
     Vec3d location;      // grid space
     Direction face;      // face hit; for a brush, getNearest(surface normal)
     BlockPos gridPos;    // Layer::Grid: the block that was hit; Layer::Cell: the target cell
+    Direction look = Direction::North;  // the horizontal way Steve faces (ladders face back at him)
 };
 
 // How many rails of a run a rail extension walks along before giving up, by
@@ -68,6 +72,15 @@ int placementAttempts(const BlockGrid& grid, const PlacementHit& hit, BlockState
                       bool crouching, PlacementHit out[2], RailSlope slope = RailSlope::Flat,
                       int range = kRailPlacementRange);
 
+// LadderBlock.canSurvive: the block behind a ladder (opposite its facing) has a full face toward it.
+// `world` is null where only Steve's own blocks count.
+bool ladderCanSurvive(const BlockGrid& grid, const PlacementWorld* world, const BlockPos& cell, Direction facing);
+
+// LadderBlock.getStateForPlacement: the horizontal facing nearest the way Steve looks (`look`, horizontal
+// first), preferring the face he clicked, at which the ladder can hang. Returns false if it can hang nowhere.
+bool ladderStateForPlacement(const BlockGrid& grid, const PlacementWorld& world, const BlockPos& cell, Direction clickedFace,
+                             Direction look, BlockState& out);
+
 // Step 2: the cell a block would go into (BlockItemUseContext.getClickedPos).
 // Grid hit: the clicked block's cell if replaceable, else the neighbour on the
 // clicked face. World hit: nudge the hit point out along the face and snap.
@@ -80,8 +93,9 @@ BlockState stateForPlacement(BlockType type, DyeColor teamColor);
 // Step 3 only: run every check without inserting. Returns Placed when the
 // block may go in *cellOut. SteveWorld::tryPlace uses this so placement also
 // runs onPlace logic (rail connections).
+// A ladder's facing is chosen here: *stateOut (if given) is the state that goes in.
 PlaceResult validatePlacement(const BlockGrid& grid, const PlacementWorld& world, const PlacementHit& hit,
-                              BlockState state, BlockPos* cellOut);
+                              BlockState state, BlockPos* cellOut, BlockState* stateOut = nullptr);
 
 // Steps 3-4 on a bare grid: validate, cheapest check first, then insert.
 // Only `grid` changes; the engine rebuilds and sends dirty sections afterwards.

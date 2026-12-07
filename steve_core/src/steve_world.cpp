@@ -41,7 +41,7 @@ bool SteveWorld::setBlock(const BlockPos& pos, BlockState state, int flags) {
 PlaceResult SteveWorld::tryPlace(const PlacementWorld& placement, const PlacementHit& hit, BlockState state,
                                  const BlockOwner& owner, BlockPos* placedAt) {
     BlockPos cell;
-    const PlaceResult result = validatePlacement(grid_, placement, hit, state, &cell);
+    const PlaceResult result = validatePlacement(grid_, placement, hit, state, &cell, &state);
     if (result != PlaceResult::Placed) return result;
     if (hasFire(cell)) removeFire(cell);
     owners_[cell] = owner;  // before setBlock so onPlace (e.g. TNT priming) sees the owner
@@ -67,6 +67,7 @@ float SteveWorld::maxHealthOf(const BlockPos& pos) const {
         case BlockType::Wool: return healthConfig_.wool;
         case BlockType::Tnt: return healthConfig_.tnt;
         case BlockType::Rail: return healthConfig_.rail;
+        case BlockType::Ladder: return healthConfig_.ladder;
         case BlockType::Air: return 0;
     }
     return 0;
@@ -182,7 +183,17 @@ void SteveWorld::updateNeighborsAt(const BlockPos& pos, BlockType source) {
     neighborChanged(pos.relative(Direction::South), source, pos);
 }
 
-void SteveWorld::neighborChanged(const BlockPos& pos, BlockType /*source*/, const BlockPos& /*fromPos*/) {
+void SteveWorld::neighborChanged(const BlockPos& pos, BlockType /*source*/, const BlockPos& fromPos) {
+    // LadderBlock.updateShape: a ladder whose wall is gone drops off.
+    const BlockState s = getBlockState(pos);
+    if (s.isLadder() && fromPos == pos.relative(opposite(s.facing()))) {
+        const BlockPos wall = fromPos;
+        if (!getBlockState(wall).isFullBlock() && !hooks_.worldSupportsWall(wall, s.facing())) {
+            removeBlock(pos);
+            emit(WorldEventType::BlockDestroyed, pos, s);
+            return;
+        }
+    }
     // Fire without anything to burn or stand on goes out (FireBlock.updateShape).
     if (hasFire(pos) && !fireCanSurvive(pos)) removeFire(pos);
 }

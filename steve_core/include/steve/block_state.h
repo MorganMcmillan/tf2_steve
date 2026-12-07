@@ -7,6 +7,7 @@
 //   17           TNT
 //   18..27       rail (RailShape order)
 //   28           BLU TNT: TNT in every way, only drawn blue (RED, the stock look, is 17)
+//   29..32       ladder (facing north, south, west, east)
 #pragma once
 
 #include <cstdint>
@@ -15,7 +16,7 @@
 
 namespace steve {
 
-enum class BlockType : uint8_t { Air, Wool, Tnt, Rail };
+enum class BlockType : uint8_t { Air, Wool, Tnt, Rail, Ladder };
 
 // item.DyeColor order.
 enum class DyeColor : uint8_t {
@@ -37,7 +38,7 @@ constexpr bool isAscending(RailShape s) {
 class BlockState {
 public:
     using Id = uint16_t;
-    static constexpr Id kCount = 29;  // total registered states (the "global palette")
+    static constexpr Id kCount = 33;  // total registered states (the "global palette")
 
     constexpr BlockState() = default;
     static constexpr BlockState fromId(Id id) { return BlockState(id); }
@@ -47,6 +48,8 @@ public:
     static constexpr BlockState tnt() { return BlockState(17); }
     static constexpr BlockState rail(RailShape s) { return BlockState(18 + static_cast<Id>(s)); }
     static constexpr BlockState tntBlue() { return BlockState(28); }
+    // LadderBlock.FACING: the side the ladder faces (away from the wall it hangs on); horizontal only.
+    static constexpr BlockState ladder(Direction facing) { return BlockState(29 + static_cast<Id>(facing) - 2); }
 
     constexpr Id id() const { return id_; }
 
@@ -54,6 +57,7 @@ public:
         return id_ == 0 ? BlockType::Air
              : id_ <= 16 ? BlockType::Wool
              : id_ == 17 || id_ == 28 ? BlockType::Tnt
+             : id_ >= 29 ? BlockType::Ladder
              : BlockType::Rail;
     }
 
@@ -64,6 +68,7 @@ public:
     constexpr DyeColor color() const { return static_cast<DyeColor>(id_ - 1); }
     constexpr bool isBlueTnt() const { return id_ == 28; }
     constexpr RailShape railShape() const { return static_cast<RailShape>(id_ - 18); }
+    constexpr Direction facing() const { return static_cast<Direction>(id_ - 29 + 2); }
 
     // Material.isReplaceable: only air is replaceable among Steve's blocks.
     constexpr bool canBeReplaced() const { return isAir(); }
@@ -71,18 +76,21 @@ public:
     // Block.isCollisionShapeFullBlock / canSupportRigidBlock for the block above.
     constexpr bool isFullBlock() const { return is(BlockType::Wool) || is(BlockType::Tnt); }
     constexpr bool isRail() const { return is(BlockType::Rail); }
+    constexpr bool isLadder() const { return is(BlockType::Ladder); }
 
-    // Block.Properties.strength(...) hardness: wool 0.8, rail 0.7, TNT 0 (instabreak).
+    // Block.Properties.strength(...) hardness: wool 0.8, rail 0.7, ladder 0.4, TNT 0 (instabreak).
     constexpr float hardness() const {
         return is(BlockType::Wool) ? 0.8f
              : is(BlockType::Rail) ? 0.7f
+             : is(BlockType::Ladder) ? 0.4f
              : 0.0f;
     }
 
-    // Block.Properties.strength(...) in Blocks.java: wool 0.8, rail 0.7, TNT instabreak (0).
+    // Block.Properties.strength(...) in Blocks.java: wool 0.8, rail 0.7, ladder 0.4, TNT instabreak (0).
     constexpr float explosionResistance() const {
         return is(BlockType::Wool) ? 0.8f
              : is(BlockType::Rail) ? 0.7f
+             : is(BlockType::Ladder) ? 0.4f
              : 0.0f;
     }
 
