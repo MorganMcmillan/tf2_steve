@@ -418,6 +418,32 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
 
     // Rotation points (head, body, right arm, left arm, right leg, left leg). The armour is a BipedModel, so
     // its arms stay at the classic height even when the skin's slim arms sit half a pixel lower.
+    // BipedModel.setRotationAngles, swimAnimation == 1: head tipped up from the flat body, arms crawl
+    // (the right one keeps its swing while attacking), legs flutter. shortcut: no swimAnimation blend-in.
+    if (pose.swimming) {
+        auto quad = [](float a) { return -65.0f * a + a * a; };
+        const float pi = static_cast<float>(kPi), f1 = std::fmod(pose.limbSwing, 26.0f);
+        xRot[0] = -pi / 4.0f;
+        for (int arm = 2; arm <= 3; ++arm) {
+            if (arm == 2 && pose.swingProgress > 0.0f) continue;
+            const float side = arm == 2 ? -1.0f : 1.0f;  // right arm's z swings the other way
+            yRot[arm] = pi;
+            if (f1 < 14.0f) {
+                xRot[arm] = 0.0f;
+                zRot[arm] = pi + side * 1.8707964f * quad(f1) / quad(14.0f);
+            } else if (f1 < 22.0f) {
+                const float t = (f1 - 14.0f) / 8.0f;
+                xRot[arm] = pi / 2.0f * t;
+                zRot[arm] = arm == 2 ? 1.2707963f + 1.8707964f * t : 5.012389f - 1.8707964f * t;
+            } else {
+                xRot[arm] = pi / 2.0f - pi / 2.0f * (f1 - 22.0f) / 4.0f;
+                zRot[arm] = pi;
+            }
+        }
+        xRot[4] = 0.3f * std::cos(pose.limbSwing * 0.33333334f);
+        xRot[5] = 0.3f * std::cos(pose.limbSwing * 0.33333334f + pi);
+    }
+
     float pivotY[6], armorPivotY[6], pivotZ[6];
     for (int part = 0; part < 6; ++part) {
         pivotY[part] = armorPivotY[part] = kPlayerParts[part].py;
@@ -426,7 +452,7 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
     if (pose.slimArms) pivotY[2] = pivotY[3] = 2.5f;
     // PlayerEntity.getYOffset: a seated player sits 0.35 blocks below its mount's seat.
     float yOffset = pose.riding ? -0.35f : 0.0f;
-    if (pose.sneaking) {
+    if (pose.sneaking && !pose.swimming) {
         // BipedModel.setRotationAngles with isSneak, and PlayerRenderer's -0.125 render offset.
         xRot[1] = 0.5f;
         xRot[2] += 0.4f;
@@ -479,6 +505,8 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
         m = {-m.x, 1.501f - m.y, m.z};
         m = {m.x * 0.9375f, m.y * 0.9375f, m.z * 0.9375f};
         if (deathAngle != 0.0f) m = rotateAxis(m, Axis::Z, deathAngle);
+        // PlayerRenderer.applyRotations, swimming: lie along the pitch, sunk a block and 0.3 back.
+        if (pose.swimming) m = rotateAxis({m.x, m.y - 1.0f, m.z + 0.3f}, Axis::X, -90.0f - pose.headPitch);
         m = rotateAxis(m, Axis::Y, 180.0f - pose.bodyYaw);
         m.y += yOffset;
         return V3{static_cast<float>(pose.position.x) + m.x, static_cast<float>(pose.position.y) + m.y,
