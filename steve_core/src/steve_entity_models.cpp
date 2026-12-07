@@ -1,5 +1,6 @@
 #include "steve/entity_models.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <string>
@@ -404,8 +405,16 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
         }
         yOffset = -0.125f;
     }
-    // CROSSBOW_HOLD (ModelHelper.func_217129_a), after the sneak and sway: both arms aim along the head.
-    if (pose.holdsItem && pose.heldItem == HeldItem::Crossbow && pose.crossbowLoaded) {
+    // CROSSBOW_CHARGE, after the sneak and sway: the left arm draws the string back over the charge.
+    if (pose.holdsItem && pose.heldItem == HeldItem::Crossbow && pose.drawTicks >= 0.0f && !pose.crossbowLoaded) {
+        const float charge = std::min(pose.drawTicks, static_cast<float>(kCrossbowChargeTicks)) / kCrossbowChargeTicks;
+        yRot[2] = -0.8f;
+        xRot[2] = -0.97079635f;
+        yRot[3] = 0.4f + (0.85f - 0.4f) * charge;
+        xRot[3] = -0.97079635f + (-static_cast<float>(kPi) / 2.0f + 0.97079635f) * charge;
+    }
+    // CROSSBOW_HOLD, after the sneak and sway: both arms aim along the head.
+    else if (pose.holdsItem && pose.heldItem == HeldItem::Crossbow && pose.crossbowLoaded) {
         yRot[2] = -0.3f + yRot[0];
         yRot[3] = 0.6f + yRot[0];
         xRot[2] = -static_cast<float>(kPi) / 2.0f + xRot[0] + 0.1f;
@@ -511,7 +520,8 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
         // HeldItemLayer: into the right hand (translateToHand = the arm's pivot and rotation; sneaking also
         // lowers the item by 0.2).
         std::vector<Quad> item;
-        appendThirdPersonItemQuads(pose.heldItem, pose.teamColor, item, pose.crossbowLoaded);
+        appendThirdPersonItemQuads(pose.heldItem, pose.teamColor, item,
+                                   pose.heldItem == HeldItem::Crossbow ? pose.drawTicks : -1.0f, pose.crossbowLoaded);
         for (Quad q : item) {
             V3 world[4];
             for (int i = 0; i < 4; ++i) {
@@ -801,18 +811,21 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
             break;
         }
         case HeldItem::Crossbow: {
-            Texture t = crossbowLoaded ? Texture::ItemCrossbowArrow : Texture::ItemCrossbow;
-            if (drawing) {
-                const float c = drawTicks / static_cast<float>(kCrossbowChargeTicks);
-                t = c >= 1.0f ? Texture::ItemCrossbowPulling2 : c >= 0.58f ? Texture::ItemCrossbowPulling1 : Texture::ItemCrossbowPulling0;
-            }
-            appendSprite(t, quads);
+            appendSprite(crossbowTexture(drawTicks, crossbowLoaded), quads);
             break;
         }
     }
 }
 
 }  // namespace
+
+Texture crossbowTexture(float drawTicks, bool loaded) {
+    // The later override wins: charged beats pulling (ItemModelsProperties "pull" is 0 once charged anyway).
+    if (loaded) return Texture::ItemCrossbowArrow;
+    if (drawTicks < 0.0f) return Texture::ItemCrossbow;
+    const float c = drawTicks / static_cast<float>(kCrossbowChargeTicks);
+    return c >= 1.0f ? Texture::ItemCrossbowPulling2 : c >= 0.58f ? Texture::ItemCrossbowPulling1 : Texture::ItemCrossbowPulling0;
+}
 
 void appendItemSpriteQuads(Texture texture, std::vector<Quad>& out) {
     appendSprite(texture, out);
@@ -871,9 +884,15 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
                     m = rotateAxis(m, Axis::Y, 45.0f);
                     break;
                 case Display::Sprite:
+                    // firstperson_righthand: item/generated [0, -90, 25]; crossbow.json [-90, 0, -55]. Z, then Y, then X.
                     m = scaleV(m, 0.68f, 0.68f, 0.68f);
-                    m = rotateAxis(m, Axis::Z, 25.0f);
-                    m = rotateAxis(m, Axis::Y, -90.0f);
+                    if (item == HeldItem::Crossbow) {
+                        m = rotateAxis(m, Axis::Z, -55.0f);
+                        m = rotateAxis(m, Axis::X, -90.0f);
+                    } else {
+                        m = rotateAxis(m, Axis::Z, 25.0f);
+                        m = rotateAxis(m, Axis::Y, -90.0f);
+                    }
                     m = moveV(m, 1.13f * kS, 3.2f * kS, 1.13f * kS);
                     break;
             }
@@ -921,11 +940,12 @@ void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose
 
 // ItemCameraTransforms.apply for the third-person right hand: scale, then Quaternion(rotX, rotY, rotZ), which
 // turns a point about Z first, then Y, then X, then translate (the JSON's translation is in 1/16 blocks).
-void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Quad>& out, bool crossbowLoaded) {
+void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Quad>& out, float drawTicks,
+                                bool crossbowLoaded) {
     constexpr float kS = 0.0625f;
     std::vector<Quad> quads;
     Display display;
-    itemGeometry(item, teamColor, -1.0f, quads, display, crossbowLoaded);
+    itemGeometry(item, teamColor, drawTicks, quads, display, crossbowLoaded);
 
     // thirdperson_righthand: item/generated, item/handheld, bow, crossbow and block/block.
     struct Disp { float rx, ry, rz, tx, ty, tz, scale; } d{0, 0, 0, 0, 3, 1, 0.55f};

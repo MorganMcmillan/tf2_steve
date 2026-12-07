@@ -89,7 +89,11 @@ void setSpriteMask(const std::string& name, int width, int height, const std::ve
 // A held item as the third-person right hand shows it (HeldItemLayer.renderArmWithItem + the item model's
 // thirdperson_righthand display), in the hand's space: blocks, before the arm's own transform
 // (BipedModel.translateToHand). Callers place it with the arm's rotation and pivot, like mobs.h's weapons do.
-void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Quad>& out, bool crossbowLoaded = false);
+void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Quad>& out, float drawTicks = -1.0f,
+                                bool crossbowLoaded = false);
+// The crossbow model's sprite (crossbow.json overrides): pulling_0/1/2 by charge while drawn (drawTicks >= 0),
+// crossbow_arrow when loaded, otherwise crossbow_standby. The hotbar icon uses it too.
+Texture crossbowTexture(float drawTicks, bool loaded);
 // View space like appendFirstPersonArmQuads. Bows and crossbows switch to their pulling sprites and
 // take the "using item" pose while drawing.
 void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose, std::vector<Quad>& out);
@@ -131,6 +135,8 @@ struct PlayerPose {
     DyeColor teamColor = DyeColor::Red;
     // CrossbowItem.isCharged on the held crossbow: the loaded sprite, and BipedModel's CROSSBOW_HOLD arm pose.
     bool crossbowLoaded = false;
+    // Ticks the held crossbow has been charging (< 0 when not): the pulling sprites and the CROSSBOW_CHARGE arm pose.
+    float drawTicks = -1.0f;
     // A player's own skin (see Texture::Steve, which the client points at it): its slim (Alex) 3px arms, its
     // second layer (hat, jacket, sleeves, pants) and the leather armour dyed in teamColor that marks the team.
     bool slimArms = false;

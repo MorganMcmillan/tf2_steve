@@ -1033,6 +1033,15 @@ static void testMeshing() {
     CHECK(faceShade(Direction::Up) == 1.0f && faceShade(Direction::Down) == 0.5f && faceShade(Direction::East) == 0.6f);
 }
 
+// crossbow.json's overrides: standby, pulling_0 / 1 (>= 0.58) / 2 (full charge) while drawn, arrow when loaded.
+static void testCrossbowTexture() {
+    CHECK(crossbowTexture(-1.0f, false) == Texture::ItemCrossbow);
+    CHECK(crossbowTexture(0.0f, false) == Texture::ItemCrossbowPulling0);
+    CHECK(crossbowTexture(15.0f, false) == Texture::ItemCrossbowPulling1);
+    CHECK(crossbowTexture(25.0f, false) == Texture::ItemCrossbowPulling2);
+    CHECK(crossbowTexture(-1.0f, true) == Texture::ItemCrossbowArrow);
+}
+
 // HeldItemLayer + handheld.json's thirdperson_righthand: the sword's tip, worked out by hand (scale .85; Z 55 then
 // Y -90 then X 0; translate (0, 4, .5)/16; into the hand (1/16, .125, -.625); Y 180; X -90).
 static void testThirdPersonItem() {
@@ -1664,6 +1673,7 @@ int main() {
     testChickenJockey();
     testCooldownOverlay();
     testLeash();
+    testCrossbowTexture();
     std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);
     return g_failures == 0 ? 0 : 1;
 }
