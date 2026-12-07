@@ -405,8 +405,14 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
         }
         yOffset = -0.125f;
     }
+    // BOW_AND_ARROW, after the sneak and sway: both arms raised along the head, the left one turned in.
+    if (pose.holdsItem && pose.heldItem == HeldItem::Bow && pose.drawTicks >= 0.0f) {
+        yRot[2] = -0.1f + yRot[0];
+        yRot[3] = 0.1f + yRot[0] + 0.4f;
+        xRot[2] = xRot[3] = -static_cast<float>(kPi) / 2.0f + xRot[0];
+    }
     // CROSSBOW_CHARGE, after the sneak and sway: the left arm draws the string back over the charge.
-    if (pose.holdsItem && pose.heldItem == HeldItem::Crossbow && pose.drawTicks >= 0.0f && !pose.crossbowLoaded) {
+    else if (pose.holdsItem && pose.heldItem == HeldItem::Crossbow && pose.drawTicks >= 0.0f && !pose.crossbowLoaded) {
         const float charge = std::min(pose.drawTicks, static_cast<float>(kCrossbowChargeTicks)) / kCrossbowChargeTicks;
         yRot[2] = -0.8f;
         xRot[2] = -0.97079635f;
@@ -521,7 +527,7 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
         // lowers the item by 0.2).
         std::vector<Quad> item;
         appendThirdPersonItemQuads(pose.heldItem, pose.teamColor, item,
-                                   pose.heldItem == HeldItem::Crossbow ? pose.drawTicks : -1.0f, pose.crossbowLoaded);
+                                   pose.drawTicks, pose.crossbowLoaded);
         for (Quad q : item) {
             V3 world[4];
             for (int i = 0; i < 4; ++i) {
@@ -778,7 +784,6 @@ enum class Display { Sprite, Block };
 // The item's own geometry in 0..1 model space and how its model displays (bows and crossbows switch to their
 // pulling sprites while drawn: drawTicks >= 0).
 void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vector<Quad>& quads, Display& display, bool crossbowLoaded = false) {
-    const bool drawing = drawTicks >= 0.0f;
     display = Display::Sprite;
     switch (item) {
         case HeldItem::Wool: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, BlockState::wool(teamColor), quads); display = Display::Block; break;
@@ -801,13 +806,7 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
         case HeldItem::WitherSummon: appendSprite(Texture::ItemWitherSummon, quads); break;
         case HeldItem::Lead: appendSprite(Texture::ItemLead, quads); break;
         case HeldItem::Bow: {
-            // bow.json overrides: pull >= 0.65 -> pulling_1, >= 0.9 -> pulling_2 (BowItem.getPowerForTime).
-            Texture t = Texture::ItemBow;
-            if (drawing) {
-                const float p = bowPowerForTime(static_cast<int>(drawTicks));
-                t = p >= 0.9f ? Texture::ItemBowPulling2 : p >= 0.65f ? Texture::ItemBowPulling1 : Texture::ItemBowPulling0;
-            }
-            appendSprite(t, quads);
+            appendSprite(bowTexture(drawTicks), quads);
             break;
         }
         case HeldItem::Crossbow: {
@@ -825,6 +824,12 @@ Texture crossbowTexture(float drawTicks, bool loaded) {
     if (drawTicks < 0.0f) return Texture::ItemCrossbow;
     const float c = drawTicks / static_cast<float>(kCrossbowChargeTicks);
     return c >= 1.0f ? Texture::ItemCrossbowPulling2 : c >= 0.58f ? Texture::ItemCrossbowPulling1 : Texture::ItemCrossbowPulling0;
+}
+
+Texture bowTexture(float drawTicks) {
+    if (drawTicks < 0.0f) return Texture::ItemBow;
+    const float pull = drawTicks * kBowDrawSpeedMultiplier / 20.0f;
+    return pull >= 0.9f ? Texture::ItemBowPulling2 : pull >= 0.65f ? Texture::ItemBowPulling1 : Texture::ItemBowPulling0;
 }
 
 void appendItemSpriteQuads(Texture texture, std::vector<Quad>& out) {

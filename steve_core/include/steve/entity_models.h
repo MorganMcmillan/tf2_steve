@@ -94,6 +94,9 @@ void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Q
 // The crossbow model's sprite (crossbow.json overrides): pulling_0/1/2 by charge while drawn (drawTicks >= 0),
 // crossbow_arrow when loaded, otherwise crossbow_standby. The hotbar icon uses it too.
 Texture crossbowTexture(float drawTicks, bool loaded);
+// The bow model's sprite (bow.json overrides on BowItem's "pull", ticks / 20, sped up like Steve's draw):
+// pulling_0, then pulling_1 at 0.65 and pulling_2 at 0.9 while drawn (drawTicks >= 0), otherwise the bow.
+Texture bowTexture(float drawTicks);
 // View space like appendFirstPersonArmQuads. Bows and crossbows switch to their pulling sprites and
 // take the "using item" pose while drawing.
 void appendHeldItemQuads(HeldItem item, DyeColor teamColor, const HeldPose& pose, std::vector<Quad>& out);
@@ -135,7 +138,8 @@ struct PlayerPose {
     DyeColor teamColor = DyeColor::Red;
     // CrossbowItem.isCharged on the held crossbow: the loaded sprite, and BipedModel's CROSSBOW_HOLD arm pose.
     bool crossbowLoaded = false;
-    // Ticks the held crossbow has been charging (< 0 when not): the pulling sprites and the CROSSBOW_CHARGE arm pose.
+    // Ticks the held bow has been drawn or crossbow charging (< 0 when not): the pulling sprites and the
+    // BOW_AND_ARROW / CROSSBOW_CHARGE arm poses.
     float drawTicks = -1.0f;
     // A player's own skin (see Texture::Steve, which the client points at it): its slim (Alex) 3px arms, its
     // second layer (hat, jacket, sleeves, pants) and the leather armour dyed in teamColor that marks the team.

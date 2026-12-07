@@ -715,9 +715,9 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     ITEM_SPRITES = (
         ("sword", ["iron_sword"], True), ("bow", ["bow"], True), ("crossbow", ["crossbow_standby", "crossbow"], True),
         ("fishing_rod", ["fishing_rod"], True), ("flint_and_steel", ["flint_and_steel"], True),
-        ("bow_pulling_0", ["bow_pulling_0"], False), ("bow_pulling_1", ["bow_pulling_1"], False),
-        ("bow_pulling_2", ["bow_pulling_2"], False),
-        # The crossbow's hotbar icon follows its charge and load too (crossbow.json's overrides).
+        ("bow_pulling_0", ["bow_pulling_0"], True), ("bow_pulling_1", ["bow_pulling_1"], True),
+        ("bow_pulling_2", ["bow_pulling_2"], True),
+        # The bow's and crossbow's hotbar icons follow the draw and load too (bow.json's and crossbow.json's overrides).
         ("crossbow_pulling_0", ["crossbow_pulling_0"], True), ("crossbow_pulling_1", ["crossbow_pulling_1"], True),
         ("crossbow_pulling_2", ["crossbow_pulling_2"], True), ("crossbow_arrow", ["crossbow_arrow"], True),
         ("ender_pearl", ["ender_pearl"], True), ("lead", ["lead"], True),

@@ -1040,6 +1040,11 @@ static void testCrossbowTexture() {
     CHECK(crossbowTexture(15.0f, false) == Texture::ItemCrossbowPulling1);
     CHECK(crossbowTexture(25.0f, false) == Texture::ItemCrossbowPulling2);
     CHECK(crossbowTexture(-1.0f, true) == Texture::ItemCrossbowArrow);
+    // bow.json: pull = ticks * 1.5 / 20; pulling_1 at 0.65 (8.67 ticks), pulling_2 at 0.9 (12 ticks).
+    CHECK(bowTexture(-1.0f) == Texture::ItemBow);
+    CHECK(bowTexture(8.0f) == Texture::ItemBowPulling0);
+    CHECK(bowTexture(9.0f) == Texture::ItemBowPulling1);
+    CHECK(bowTexture(12.0f) == Texture::ItemBowPulling2);
 }
 
 // HeldItemLayer + handheld.json's thirdperson_righthand: the sword's tip, worked out by hand (scale .85; Z 55 then
