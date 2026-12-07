@@ -83,7 +83,8 @@ float attackStrengthScale(int ticksSinceLastSwing, float attackSpeed, float adju
 }
 
 bool isMeleeJumpCrit(const MeleeState& s, float minAirSeconds) {
-    return s.attackStrength > 0.9f && !s.onGround && s.airSeconds >= minAirSeconds && !s.onLadder && !s.inWater &&
+    const bool airOk = minAirSeconds < 0.0f || (!s.onGround && s.airSeconds >= minAirSeconds);  // negative: crit anywhere
+    return s.attackStrength > 0.9f && airOk && !s.onLadder && !s.inWater &&
            !s.isPassenger && !s.sprinting;
 }
 
