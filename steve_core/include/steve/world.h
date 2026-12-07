@@ -150,6 +150,9 @@ public:
     // Rails behave like a slow powered rail: a cart on one is accelerated to this speed (blocks/tick), 0 = off.
     void setRailSpeed(double speed) { railSpeed_ = speed; }
     double railSpeed() const { return railSpeed_; }
+    // Facing state, so a client copy of the cart can start out turned exactly as the server's.
+    bool flipped() const { return flipped_; }
+    void setYaw(float yaw, bool flipped) { yRot = yRotO_ = yaw; flipped_ = flipped; }
 
     AABB box() const { return {pos.x - kWidth / 2, pos.y, pos.z - kWidth / 2, pos.x + kWidth / 2, pos.y + kHeight, pos.z + kWidth / 2}; }
 
