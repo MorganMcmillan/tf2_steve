@@ -47,7 +47,9 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp`:
 | Fireball cooldown (s) | `steve_fireball_cooldown` | 1 |
 | Fireball blast damage | `steve_fireball_damage` | 90 |
 | Fireball blast radius (Hammer units) | `steve_fireball_radius` | 146 |
-| Spawn egg cooldowns (s) | `steve_egg_cooldown_<mob>` | zombie 3, skeleton 5, wither skeleton 10, creeper 10, vindicator 15, ravager 35, ghast 15, wither 180 |
+| Spawn egg cooldowns (s) | `steve_egg_cooldown_<mob>` | zombie 3, skeleton 8, wither skeleton 60, creeper 12, vindicator 45, ravager 90, ghast 30, wither 200 |
+
+Steve's own weapons do not scale with his max health. Their damage and cooldowns are the fixed values above, so raising `health_max` leaves them alone. Mob damage does scale with his health (see Mobs).
 
 Minecraft-derived constants, in `steve_core/include/steve/weapons.h`. These are not ConVars, so changing them needs a rebuild:
 
@@ -115,6 +117,10 @@ Each mob's base health is the `hp` column of `kMobStats`, in Minecraft half-hear
 | Chicken | 4 | 2 | 32 (never fights; it carries a jockey) |
 
 The wither's spawn health is set in `steve_mob_server.cpp` (`makeInvulnerable`), not in `kMobStats`, so change its table value and that code together.
+
+### Mob damage
+
+Mob damage uses the same scale as mob health. Each hit is `dmg` from `kMobStats` (which includes the held weapon) × TF2 scale × that mob's `steve_mob_*_damage_scale` ConVar. The ConVar defaults are Minecraft units scaled for the default 160 health (× 8), so a zombie's 3 half-hearts is 24 TF2 damage. Raising Steve's `health_max` therefore raises mob damage, bleed, the ravager's roar and the wither's blasts, as well as mob health. Steve's weapons don't use this scale (see Weapons).
 
 ## Presentation only
 
