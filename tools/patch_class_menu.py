@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 MODEL = "models/vgui/ui_class01.vvd"
-WIDEN = 3.3                # model units: about one class button less a margin (the Defense tab is 23.5 wide)
+WIDEN = 7.9                # model units: makes the tab fit four buttons 50 apart with Offense's margins (it was 23.5 wide for three)
 TAB_RIGHT, TOLERANCE = 5.5, 0.15   # x of the Defense tab's right edge, and of every vertex sharing it
 SHIFT_FROM, SHIFT_TO = 11.5, 47.5   # the Support and Random tabs and the gaps around them move over by WIDEN too
 PLANE_Y = 2.8              # the tab quads and the bar tiles around them lie in this plane
