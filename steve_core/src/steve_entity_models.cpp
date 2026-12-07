@@ -374,6 +374,29 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
     float zRot[6] = {0, 0, 0, 0, 0, 0};
     // BipedModel.setRotationAngles, rightArmPose ITEM: the arm hangs bent a little forward.
     if (pose.holdsItem) xRot[2] = xRot[2] * 0.5f - 0.31415927f;
+    // BipedModel.setRotationAngles' swingProgress block (as bipedSetupAnim in steve_mobs.cpp): the body
+    // twists, the arms' rotation points swing round with it and the right arm chops down.
+    float pivotDX[6] = {0, 0, 0, 0, 0, 0}, pivotDZ[6] = {0, 0, 0, 0, 0, 0};
+    const float attackTime = pose.swingProgress;
+    if (attackTime > 0.0f) {
+        yRot[1] = std::sin(std::sqrt(attackTime) * static_cast<float>(kPi) * 2.0f) * 0.2f;
+        pivotDZ[2] = std::sin(yRot[1]) * 5.0f;
+        pivotDX[2] = 5.0f - std::cos(yRot[1]) * 5.0f;
+        pivotDZ[3] = -std::sin(yRot[1]) * 5.0f;
+        pivotDX[3] = std::cos(yRot[1]) * 5.0f - 5.0f;
+        yRot[2] += yRot[1];
+        yRot[3] += yRot[1];
+        xRot[3] += yRot[1];
+        float f = 1.0f - attackTime;
+        f *= f;
+        f *= f;
+        f = 1.0f - f;
+        const float f1 = std::sin(f * static_cast<float>(kPi));
+        const float f2 = std::sin(attackTime * static_cast<float>(kPi)) * -(xRot[0] - 0.7f) * 0.75f;
+        xRot[2] -= f1 * 1.2f + f2;
+        yRot[2] += yRot[1] * 2.0f;
+        zRot[2] += std::sin(attackTime * static_cast<float>(kPi)) * -0.4f;
+    }
     // Idle sway (BipedModel.func_212844_a / PlayerModel).
     const float sway = std::cos(pose.ageInTicks * 0.09f) * 0.05f + 0.05f;
     const float bob = std::sin(pose.ageInTicks * 0.067f) * 0.05f;
@@ -387,7 +410,7 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
     float pivotY[6], armorPivotY[6], pivotZ[6];
     for (int part = 0; part < 6; ++part) {
         pivotY[part] = armorPivotY[part] = kPlayerParts[part].py;
-        pivotZ[part] = kPlayerParts[part].pz;
+        pivotZ[part] = kPlayerParts[part].pz + pivotDZ[part];
     }
     if (pose.slimArms) pivotY[2] = pivotY[3] = 2.5f;
     float yOffset = 0.0f;
@@ -480,7 +503,7 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
                 m = rotateAxis(m, Axis::X, xRot[part] / kDegToRad);
                 m = rotateAxis(m, Axis::Y, yRot[part] / kDegToRad);
                 m = rotateAxis(m, Axis::Z, zRot[part] / kDegToRad);
-                m = {m.x + c.px * kScale, m.y + pivots[part] * kScale, m.z + pivotZ[part] * kScale};
+                m = {m.x + (c.px + pivotDX[part]) * kScale, m.y + pivots[part] * kScale, m.z + pivotZ[part] * kScale};
                 world[i] = place(m);
                 // A mirrored box flips each face (TexturedQuad.flipFace reverses the vertex order).
                 q.v[mirror ? 3 - i : i] = MeshVertex{world[i].x, world[i].y, world[i].z, us[i], vs[i]};
@@ -536,7 +559,7 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
                 m = rotateAxis(m, Axis::Y, yRot[2] / kDegToRad);
                 m = rotateAxis(m, Axis::Z, zRot[2] / kDegToRad);
                 // PlayerModel.translateToHand: the slim right arm moves the hand half a pixel in.
-                m = {m.x + (kPlayerParts[2].px + (pose.slimArms ? 0.5f : 0.0f)) * kScale, m.y + pivotY[2] * kScale,
+                m = {m.x + (kPlayerParts[2].px + pivotDX[2] + (pose.slimArms ? 0.5f : 0.0f)) * kScale, m.y + pivotY[2] * kScale,
                      m.z + pivotZ[2] * kScale};
                 if (pose.sneaking) m.y += 0.2f;
                 world[i] = place(m);

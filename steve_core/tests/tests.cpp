@@ -1070,6 +1070,19 @@ static void testThirdPersonItem() {
     pose.heldItem = HeldItem::Sword;
     appendPlayerQuads(pose, armed);
     CHECK(armed.size() > bare.size());
+    // A swing (placing, mining, the sword) moves the right arm a long way and leaves the legs where they are.
+    pose.swingProgress = 0.5f;
+    std::vector<Quad> swung;
+    appendPlayerQuads(pose, swung);
+    CHECK(swung.size() == armed.size());
+    auto moved = [&](int part) {
+        float d = 0.0f;
+        for (int q = part * 6; q < part * 6 + 6; ++q)
+            for (int v = 0; v < 4; ++v)
+                d = std::max(d, std::fabs(swung[q].v[v].z - armed[q].v[v].z) + std::fabs(swung[q].v[v].y - armed[q].v[v].y));
+        return d;
+    };
+    CHECK(moved(2) > 0.3f && moved(4) < 1e-5f && moved(5) < 1e-5f);
 
     // A player's own skin: the second layer adds six boxes, leather armour adds the base and the overlay of
     // layer 1 (six boxes) and layer 2 (three), and slim arms are one pixel narrower each (0.9375 / 16 a pixel).
