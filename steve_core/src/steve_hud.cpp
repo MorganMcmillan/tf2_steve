@@ -42,7 +42,7 @@ float swordStrength(float fractionLeft) {
     return (kSwordRechargeTicks * (1.0f - f) + 0.5f) / (kSwordRechargeTicks + 0.5f);
 }
 
-AttackIndicator layoutAttackIndicator(int w, int h, float fractionLeft, bool targetInReach, bool airborne) {
+AttackIndicator layoutAttackIndicator(int w, int h, float fractionLeft, bool targetInReach, bool canCrit) {
     AttackIndicator out;
     const float strength = swordStrength(fractionLeft);
     out.x = w / 2 - 8;
@@ -50,7 +50,7 @@ AttackIndicator layoutAttackIndicator(int w, int h, float fractionLeft, bool tar
     if (strength >= 1.0f) {
         if (targetInReach) {
             out.kind = AttackIndicator::Kind::Ready;
-            out.crit = airborne;
+            out.crit = canCrit;
         }
     } else {
         out.kind = AttackIndicator::Kind::Charging;

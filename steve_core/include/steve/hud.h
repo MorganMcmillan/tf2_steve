@@ -62,7 +62,7 @@ struct AttackIndicator {
     bool crit = false;   // Ready and airborne: the swing would be a crit
 };
 // Charging draws the bar (36, 94) and its fill; Ready (charged and a target in reach) draws the sword (68, 94).
-AttackIndicator layoutAttackIndicator(int screenWidth, int screenHeight, float fractionLeft, bool targetInReach, bool airborne);
+AttackIndicator layoutAttackIndicator(int screenWidth, int screenHeight, float fractionLeft, bool targetInReach, bool canCrit);
 
 // --- Health ---
 // TF2 health mapped onto Minecraft's scale: max health is 20 half-hearts,
