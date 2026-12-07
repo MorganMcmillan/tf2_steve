@@ -364,7 +364,8 @@ const PlayerPart kArmorParts[6] = {
 void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
     constexpr float kScale = 0.0625f;
     // BipedModel.setRotationAngles.
-    const float swing = pose.limbSwing * 0.6662f, amount = pose.limbSwingAmount;
+    // LivingRenderer.render: a passenger's limbs don't swing.
+    const float swing = pose.riding ? 0.0f : pose.limbSwing * 0.6662f, amount = pose.riding ? 0.0f : pose.limbSwingAmount;
     float xRot[6] = {pose.headPitch * kDegToRad, 0.0f,
                      std::cos(swing + static_cast<float>(kPi)) * 2.0f * amount * 0.5f,
                      std::cos(swing) * 2.0f * amount * 0.5f,
@@ -372,6 +373,16 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
                      std::cos(swing + static_cast<float>(kPi)) * 1.4f * amount};
     float yRot[6] = {pose.headYaw * kDegToRad, 0, 0, 0, 0, 0};
     float zRot[6] = {0, 0, 0, 0, 0, 0};
+    // BipedModel.setRotationAngles, isSitting (before the arm poses): arms a little forward, legs out in front.
+    if (pose.riding) {
+        xRot[2] += -0.62831855f;
+        xRot[3] += -0.62831855f;
+        xRot[4] = xRot[5] = -1.4137167f;
+        yRot[4] = 0.31415927f;
+        yRot[5] = -0.31415927f;
+        zRot[4] = 0.07853982f;
+        zRot[5] = -0.07853982f;
+    }
     // BipedModel.setRotationAngles, rightArmPose ITEM: the arm hangs bent a little forward.
     if (pose.holdsItem) xRot[2] = xRot[2] * 0.5f - 0.31415927f;
     // BipedModel.setRotationAngles' swingProgress block (as bipedSetupAnim in steve_mobs.cpp): the body
@@ -413,7 +424,8 @@ void appendPlayerQuads(const PlayerPose& pose, std::vector<Quad>& out) {
         pivotZ[part] = kPlayerParts[part].pz + pivotDZ[part];
     }
     if (pose.slimArms) pivotY[2] = pivotY[3] = 2.5f;
-    float yOffset = 0.0f;
+    // PlayerEntity.getYOffset: a seated player sits 0.35 blocks below its mount's seat.
+    float yOffset = pose.riding ? -0.35f : 0.0f;
     if (pose.sneaking) {
         // BipedModel.setRotationAngles with isSneak, and PlayerRenderer's -0.125 render offset.
         xRot[1] = 0.5f;

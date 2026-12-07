@@ -129,6 +129,7 @@ struct PlayerPose {
     float limbSwingAmount; // 0 (standing) .. 1 (full walk)
     float ageInTicks;      // drives the idle arm sway
     bool sneaking = false; // BipedModel.isSneak: the vanilla crouching pose
+    bool riding = false;   // BipedModel.isSitting: seated in a minecart, legs out in front and no walk cycle
     float swingProgress = 0.0f;  // 0..1 through an arm swing (BipedModel.swingProgress), 0 when not swinging
     // Ticks since death (LivingEntity.deathTime plus the partial tick), or < 0 while alive. LivingRenderer
     // topples the body about its feet over 20 ticks: sqrt((t - 1) / 20 * 1.6) of 90 degrees.
