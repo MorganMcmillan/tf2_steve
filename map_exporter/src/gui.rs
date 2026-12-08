@@ -150,6 +150,8 @@ impl App {
                     .and_then(|b| serde_json::from_slice(&b).ok())
                     .unwrap_or_else(|| Saved {
                         name: (if dir.is_file() { dir.file_stem() } else { dir.file_name() }).map_or("minecraft".into(), |n| n.to_string_lossy().replace(' ', "_").to_lowercase()),
+                        // A schematic has no caves to hide.
+                        cull_below: if dir.is_file() { -64 } else { 48 },
                         ..Saved::default()
                     });
                 // MAP_EXPORTER_CAMERA="x,y,z,yaw,pitch" (radians) places the view, for screenshots.
