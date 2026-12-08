@@ -22,5 +22,5 @@ fi
 
 sln=_vpc_/ninja/sdk_everything_release
 run /repo/source-sdk-2013/src "export VPC_NINJA_BUILD_MODE=release &&
-    devtools/bin/vpc /hl2mp /tf /linux64 /ninja /define:SOURCESDK +everything /mksln $sln &&
+    devtools/bin/vpc /tf /linux64 /ninja /define:SOURCESDK +everything /mksln $sln &&
     ninja -f $sln.ninja -j\$(nproc)"
