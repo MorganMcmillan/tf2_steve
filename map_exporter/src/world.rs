@@ -88,12 +88,16 @@ impl World {
         let (w, h, l) = (s.width as u16 as i32, s.height as u16 as i32, s.length as u16 as i32);
         let mut world = World::empty(None);
         let mut ids = vec![AIR; palette.values().map(|&i| i as usize + 1).max().unwrap_or(0)];
+        // Panes, bars and fences written without connection properties (mcschematic does this) would stand as lone posts.
+        let mut bare = vec![false; ids.len()];
         for (key, i) in palette {
+            bare[i as usize] = connects(&key) && !key.contains("north=");
             // "minecraft:oak_stairs[facing=east,half=bottom]"
             let (name, props) = key.split_once('[').map_or((key.as_str(), ""), |(n, p)| (n, p.trim_end_matches(']')));
             let props = props.split(',').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.to_string(), v.to_string())).collect();
             *ids.get_mut(i as usize).ok_or_else(|| bad("negative palette index"))? = world.intern(name, props);
         }
+        let mut posts = Vec::new();
         let mut bytes = data.iter().map(|&b| b as u8);
         for idx in 0..w * h * l {
             // Varints, LEB128.
@@ -111,11 +115,32 @@ impl World {
                 continue;
             }
             let (x, z, y) = (idx % w, idx / w % l, idx / (w * l));
-            let chunk = world.chunks.entry((x >> 4, z >> 4)).or_insert_with(|| Some(Chunk::default())).as_mut().unwrap();
-            let Section::Packed(cells) = chunk.sections.entry(y >> 4).or_insert_with(|| Section::Packed(Box::new([AIR; 4096]))) else { unreachable!() };
-            cells[(((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize] = id;
+            world.put(x, y, z, id);
+            if bare[v] {
+                posts.push([x, y, z]);
+            }
+        }
+        // shortcut: any solid-looking neighbour counts as something to connect to (doors, stairs, slabs too); use the block shapes if that looks wrong.
+        for [x, y, z] in posts {
+            let id = world.get(x, y, z);
+            let me = world.states[id as usize].clone();
+            let mut props = me.props.clone();
+            for (key, dx, dz) in [("north", 0, -1), ("south", 0, 1), ("west", -1, 0), ("east", 1, 0)] {
+                let nid = world.get(x + dx, y, z + dz);
+                let n = &world.states[nid as usize].name;
+                let on = n != "air" && !matches!(n.as_str(), "water" | "lava") && (!connects(n) || n.ends_with("_pane") == me.name.ends_with("_pane") && n.ends_with("_fence") == me.name.ends_with("_fence"));
+                props.insert(key.into(), on.to_string());
+            }
+            let id = world.intern(&me.name, props);
+            world.put(x, y, z, id);
         }
         Ok(world)
+    }
+
+    fn put(&mut self, x: i32, y: i32, z: i32, id: StateId) {
+        let chunk = self.chunks.entry((x >> 4, z >> 4)).or_insert_with(|| Some(Chunk::default())).as_mut().unwrap();
+        let Section::Packed(cells) = chunk.sections.entry(y >> 4).or_insert_with(|| Section::Packed(Box::new([AIR; 4096]))) else { unreachable!() };
+        cells[(((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize] = id;
     }
 
     /// Properties the state leaves out take the block's default (StateDefinition's codec does the same).
@@ -250,6 +275,12 @@ struct SchemBlocks {
     palette: HashMap<String, i32>,
     #[serde(rename = "Data")]
     data: fastnbt::ByteArray,
+}
+
+/// Blocks whose north/south/east/west properties the game derives from their neighbours.
+fn connects(name: &str) -> bool {
+    let n = name.strip_prefix("minecraft:").unwrap_or(name).split('[').next().unwrap();
+    n.ends_with("_pane") || n == "iron_bars" || n.ends_with("_fence") || n == "glass_pane"
 }
 
 fn bad(msg: impl ToString) -> io::Error {
@@ -435,6 +466,25 @@ mod tests {
         assert_eq!(w.states[stairs as usize].prop("facing"), Some("east"));
         assert_eq!(stone2, stone);
         assert_eq!(w.get(50, 0, 0), AIR);
+    }
+
+    #[test]
+    fn panes_connect() {
+        use std::io::Write;
+        // pane, pane, stone in a row along x.
+        let root = fastnbt::nbt!({
+            "Width": 3i16, "Height": 1i16, "Length": 1i16,
+            "Palette": { "minecraft:glass_pane": 0, "minecraft:stone": 1 },
+            "BlockData": fastnbt::ByteArray::new(vec![0, 0, 1]),
+        });
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gz.write_all(&fastnbt::to_bytes(&root).unwrap()).unwrap();
+        let mut w = World::from_schematic(&gz.finish().unwrap()).unwrap();
+        let first = w.get(0, 0, 0);
+        let second = w.get(1, 0, 0);
+        let (a, b) = (&w.states[first as usize], &w.states[second as usize]);
+        assert_eq!((a.prop("east"), a.prop("west"), a.prop("north")), (Some("true"), Some("false"), Some("false")));
+        assert_eq!((b.prop("east"), b.prop("west")), (Some("true"), Some("true")));
         assert_eq!(w.get(0, -1, 0), AIR);
     }
 
