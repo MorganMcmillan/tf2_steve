@@ -55,7 +55,8 @@ pub struct Settings {
     /// Under cover (caves, hillsides), turn andesite, diorite, granite, tuff, gravel and ores into stone (deepslate
     /// ones into deepslate): fewer, bigger brushes for the price of plainer cave walls.
     pub simplify_underground: bool,
-    /// Deep water volumes run through the lake and sea beds (fewer, bigger brushes). Last resort: it can hide bed faces.
+    /// Deep water volumes run through the lake and sea beds (fewer, bigger brushes). Opt-in only: in the compiled map it
+    /// hides about half the stone and dirt faces around water.
     pub simplify_water: bool,
 }
 
@@ -349,18 +350,12 @@ const BRUSH_BUDGET: usize = 8150;
 
 pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
     let r = export_once(s, progress)?;
-    if r.brushes <= BRUSH_BUDGET || (s.simplify_underground && s.simplify_water) {
+    if r.brushes <= BRUSH_BUDGET || s.simplify_underground {
         return Ok(r);
     }
     progress(&format!("{} brushes is too many for VBSP; redoing with plain stone underground", r.brushes));
     let mut r2 = export_once(&Settings { simplify_underground: true, ..s.clone() }, progress)?;
     r2.warnings.push(format!("{} brushes at full detail; used simplify-underground ({} brushes)", r.brushes, r2.brushes));
-    if r2.brushes > BRUSH_BUDGET && !s.simplify_water {
-        progress("still too many; letting water volumes run through the sea and lake beds");
-        let n = r2.brushes;
-        r2 = export_once(&Settings { simplify_underground: true, simplify_water: true, ..s.clone() }, progress)?;
-        r2.warnings.push(format!("{n} brushes with simplify-underground; used simplify-water too ({} brushes): check the beds for missing faces", r2.brushes));
-    }
     if r2.brushes > 8192 {
         r2.warnings.push("still over VBSP's 8192 brush limit: export a smaller box".into());
     }

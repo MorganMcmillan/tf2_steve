@@ -27,7 +27,7 @@ Options:
   --moon-phase <0-7>        0 full moon, 4 new moon (default 0)
   --no-clouds               leave Minecraft's clouds out of the panorama
   --simplify-underground    under cover, make andesite, diorite, granite, tuff, gravel and ores plain stone (fewer brushes)
-  --simplify-water          let water volumes run through lake and sea beds (fewer brushes; may hide bed faces)
+  --simplify-water          let water volumes run through lake and sea beds (about 1,200 fewer brushes, but hides stone and dirt faces around water)
   --sun <pitch>,<yaw>       light the map from this sun angle (degrees up, compass yaw) instead of from --time
   --panorama <size>         2D skybox face size rendered from the terrain (default 1024, 0 for TF2's sky)
   --no-lights               don't turn glowing blocks (torches, lava, glowstone...) into light entities
