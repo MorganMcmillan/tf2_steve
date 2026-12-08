@@ -23,7 +23,10 @@ Options:
   --jar <client jar>        default: the Launcher's 26.3 jar
   --skybox-chunks <n>       chunks of terrain around the box in the 3D skybox (default 8, 0 for none)
   --keep-steve-blocks       keep wool, TNT, rails, ladders and fire as map geometry (default: left out)
-  --sun <pitch>,<yaw>       sun angle in degrees (default 50,135)
+  --time <ticks>            time of day: 0 sunrise, 6000 noon, 12000 sunset, 18000 midnight (default 6000)
+  --moon-phase <0-7>        0 full moon, 4 new moon (default 0)
+  --no-clouds               leave Minecraft's clouds out of the panorama
+  --sun <pitch>,<yaw>       light the map from this sun angle (degrees up, compass yaw) instead of from --time
   --panorama <size>         2D skybox face size rendered from the terrain (default 1024, 0 for TF2's sky)
   --no-lights               don't turn glowing blocks (torches, lava, glowstone...) into light entities
   --cull-below <y>          below this height the background only keeps terrain open to the sky (default 48, -64 for none)
@@ -75,6 +78,7 @@ fn run() -> Result<(), String> {
     let (mut panorama, mut panorama_chunks) = (1024u32, 16);
     let mut cull_below = 48;
     let mut emit_lights = true;
+    let (mut time, mut moon_phase, mut clouds, mut sun_manual) = (6000.0f32, 0usize, true, false);
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} needs a value"));
         match a.as_str() {
@@ -89,6 +93,7 @@ fn run() -> Result<(), String> {
             "--sun" => {
                 let v = val()?;
                 let (p, y) = v.split_once(',').ok_or("--sun: expected pitch,yaw")?;
+                sun_manual = true;
                 sun = (p.trim().parse().map_err(|_| "--sun: bad pitch")?, y.trim().parse().map_err(|_| "--sun: bad yaw")?);
             }
             "--panorama" => {
@@ -98,6 +103,9 @@ fn run() -> Result<(), String> {
                 }
             }
             "--no-lights" => emit_lights = false,
+            "--time" => time = val()?.parse().map_err(|e| format!("--time: {e}"))?,
+            "--moon-phase" => moon_phase = val()?.parse().map_err(|e| format!("--moon-phase: {e}"))?,
+            "--no-clouds" => clouds = false,
             "--cull-below" => cull_below = val()?.parse().map_err(|e| format!("--cull-below: {e}"))?,
             "--panorama-chunks" => panorama_chunks = val()?.parse().map_err(|e| format!("--panorama-chunks: {e}"))?,
             "-h" | "--help" => {
@@ -124,6 +132,10 @@ fn run() -> Result<(), String> {
         panorama_chunks,
         cull_below,
         emit_lights,
+        time,
+        moon_phase: moon_phase % 8,
+        clouds,
+        sun_manual,
     };
     let report = export::export(&settings, &|msg| eprintln!("{msg}..."))?;
     for (kind, at) in &report.steve_blocks {

@@ -25,6 +25,10 @@ struct Saved {
     emit_lights: bool,
     sun_pitch: f64,
     sun_yaw: f64,
+    sun_manual: bool,
+    time: f32,
+    moon_phase: usize,
+    clouds: bool,
     panorama: u32,
     panorama_chunks: i32,
     /// Terrain below this height isn't drawn, so caves under it don't clutter the view.
@@ -46,6 +50,10 @@ impl Default for Saved {
             emit_lights: true,
             sun_pitch: 50.0,
             sun_yaw: 135.0,
+            sun_manual: false,
+            time: 6000.0,
+            moon_phase: 0,
+            clouds: true,
             panorama: 1024,
             panorama_chunks: 16,
             cull_below: 48,
@@ -55,6 +63,8 @@ impl Default for Saved {
         }
     }
 }
+
+const MOON_NAMES: [&str; 8] = ["Full moon", "Waning gibbous", "Third quarter", "Waning crescent", "New moon", "Waxing crescent", "First quarter", "Waxing gibbous"];
 
 /// The mesher threads plus which chunks have been asked for.
 struct Mesher {
@@ -333,15 +343,32 @@ impl App {
             ui.label("Panorama reach");
             changed |= ui.add(egui::Slider::new(&mut self.saved.panorama_chunks, 4..=32).suffix(" chunks")).changed();
             ui.end_row();
-            ui.label("Sun");
+            ui.label("Time of day");
+            changed |= ui.add(egui::Slider::new(&mut self.saved.time, 0.0..=24000.0).step_by(100.0).custom_formatter(|t, _| {
+                let h = ((t / 1000.0 + 6.0) % 24.0) as u32; // tick 0 is 6:00
+                format!("{h}:{:02} ({t:.0})", ((t % 1000.0) * 0.06) as u32)
+            })).changed();
+            ui.end_row();
+            ui.label("Moon phase");
+            egui::ComboBox::from_id_salt("moon").selected_text(MOON_NAMES[self.saved.moon_phase % 8]).show_ui(ui, |ui| {
+                for (i, n) in MOON_NAMES.iter().enumerate() {
+                    changed |= ui.selectable_value(&mut self.saved.moon_phase, i, *n).changed();
+                }
+            });
+            ui.end_row();
+            ui.label("Sun light");
             ui.horizontal(|ui| {
-                changed |= ui.add(egui::DragValue::new(&mut self.saved.sun_pitch).range(5.0..=90.0).suffix("° up")).changed();
-                changed |= ui.add(egui::DragValue::new(&mut self.saved.sun_yaw).range(0.0..=360.0).suffix("° yaw")).changed();
+                changed |= ui.checkbox(&mut self.saved.sun_manual, "manual").changed();
+                if self.saved.sun_manual {
+                    changed |= ui.add(egui::DragValue::new(&mut self.saved.sun_pitch).range(5.0..=90.0).suffix("° up")).changed();
+                    changed |= ui.add(egui::DragValue::new(&mut self.saved.sun_yaw).range(0.0..=360.0).suffix("° yaw")).changed();
+                }
             });
             ui.end_row();
         });
         changed |= ui.checkbox(&mut self.saved.strip_steve_blocks, "Leave out blocks the Crafter can place").changed();
         changed |= ui.checkbox(&mut self.saved.emit_lights, "Glowing blocks emit light").changed();
+        changed |= ui.checkbox(&mut self.saved.clouds, "Clouds in the panorama").changed();
 
         self.check_box();
         if !self.steve.is_empty() {
@@ -402,6 +429,10 @@ impl App {
             panorama_chunks: s.panorama_chunks,
             cull_below: s.cull_below,
             emit_lights: s.emit_lights,
+            time: s.time,
+            moon_phase: s.moon_phase % 8,
+            clouds: s.clouds,
+            sun_manual: s.sun_manual,
         };
         let (tx, rx) = channel();
         std::thread::spawn(move || {

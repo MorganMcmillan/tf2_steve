@@ -230,6 +230,10 @@ impl SkyArt {
     /// The sky colour (before terrain) along unit direction `d` (Minecraft axes).
     pub fn colour(&self, d: Vec3) -> [f32; 3] {
         let st = &self.state;
+        // Nothing below the horizon is seen through the map's ground; keep it quiet rather than show the sun there.
+        if d.y < 0.0 {
+            return [st.fog[0], st.fog[1], st.fog[2]];
+        }
         let t = (d.y / 0.45).clamp(0.0, 1.0);
         let t = t * t * (3.0 - 2.0 * t);
         let mut c = [0, 1, 2].map(|i| st.fog[i] + (st.sky[i] - st.fog[i]) * t);

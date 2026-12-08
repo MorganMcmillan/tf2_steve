@@ -82,6 +82,12 @@ cmake --build steve_core/build
 ctest --test-dir steve_core/build
 ```
 
+## Map exporter
+
+`map_exporter/` is a standalone Rust program that turns part of a Minecraft 26.3 world into a Hammer `.vmf` lined up with the Crafter's 48-unit grid. Run it with no arguments for the window (3D view of the world, click two blocks to mark the box), or `map_exporter --help` for the command line. It builds optimized brushes, a 3D skybox of nearby terrain, a rendered 2D panorama, water, lava that kills, ramp collision for stairs and slabs, and `light` entities for glowing blocks.
+
+The panorama uses Minecraft's own sky: `--time` (ticks; 6000 is noon) sets the sky colours, sun, moon, stars, sunrise glow and the map's `light_environment`, `--moon-phase 0-7` picks the moon, and the clouds sit at Minecraft's real cloud height, so they look higher or lower depending on the y level you export. `compile_map.ps1` compiles an export and installs it into a mod's `custom` folder.
+
 ## Minecraft assets are not included
 
 The Crafter's code is ported, but its textures and sounds belong to Mojang and are not in this repository. Run `tools/extract_minecraft_assets.py` against your own copy of Minecraft 1.14.4 Java Edition. It reads the Launcher's local files, or it can download them after checking that your account owns the game. It converts them into the Source formats the mod needs. See the script's header for the options. `tools/recolor_team_assets.py` makes each team's variants.

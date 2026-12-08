@@ -288,6 +288,9 @@ pub struct Renderer {
     atlas: wgpu::Texture,
     pub meshes: HashMap<(i32, i32), Mesh>,
     target: Option<(wgpu::Texture, wgpu::TextureView, wgpu::Texture, wgpu::TextureView, [u32; 2])>,
+    /// Distance fog colour, and the background's alpha (0 lets a sky be composited underneath).
+    pub fog: [f32; 3],
+    pub clear_alpha: f64,
 }
 
 const SHADER: &str = r#"
@@ -415,6 +418,8 @@ impl Renderer {
             atlas,
             meshes: HashMap::new(),
             target: None,
+            fog: SKY,
+            clear_alpha: 1.0,
         }
     }
 
@@ -483,7 +488,7 @@ impl Renderer {
     /// Draws every mesh from `eye` with `view_proj` into the offscreen target.
     pub fn draw(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, size: [u32; 2], view_proj: Mat4, eye: Vec3, fog_end: f32) {
         self.ensure_target(device, size);
-        let u = Uniforms { view_proj: view_proj.to_cols_array_2d(), eye: eye.extend(1.0).into(), fog: [SKY[0], SKY[1], SKY[2], fog_end] };
+        let u = Uniforms { view_proj: view_proj.to_cols_array_2d(), eye: eye.extend(1.0).into(), fog: [self.fog[0], self.fog[1], self.fog[2], fog_end] };
         queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&u));
         let (_, cv, _, dv, _) = self.target.as_ref().unwrap();
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -494,7 +499,7 @@ impl Renderer {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r: SKY[0] as f64, g: SKY[1] as f64, b: SKY[2] as f64, a: 1.0 }),
+                    load: wgpu::LoadOp::Clear(wgpu::Color { r: self.fog[0] as f64, g: self.fog[1] as f64, b: self.fog[2] as f64, a: self.clear_alpha }),
                     store: wgpu::StoreOp::Store,
                 },
             })],

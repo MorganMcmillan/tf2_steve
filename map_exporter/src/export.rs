@@ -45,6 +45,13 @@ pub struct Settings {
     pub cull_below: i32,
     /// Minecraft's glowing blocks (torches, lava, glowstone...) become Source `light` entities.
     pub emit_lights: bool,
+    /// Time of day in ticks (6000 is noon, 18000 midnight), which sets the sky and the sun's light.
+    pub time: f32,
+    /// 0 full moon, then waning to 4 new moon and waxing back.
+    pub moon_phase: usize,
+    pub clouds: bool,
+    /// Use `sun_pitch`/`sun_yaw` for the light instead of the time of day.
+    pub sun_manual: bool,
 }
 
 #[derive(Default, Debug)]
@@ -446,15 +453,16 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
     if !detail.solids.is_empty() {
         vmf.entities.push(detail);
     }
+    let env = crate::sky::SkyState::at(&s.jar, s.time)?.light();
     let light_z = x_main.pt([0, max[1] as i64 * BLOCK as i64, 0])[2];
     vmf.entities.push(Entity::new(
         "light_environment",
         &[
             ("origin", fmt3([0.0, 0.0, light_z])),
-            ("angles", format!("0 {} 0", s.sun_yaw)),
-            ("pitch", format!("{}", -s.sun_pitch)),
-            ("_light", "255 244 224 400".into()),
-            ("_ambient", "160 180 210 120".into()),
+            ("angles", format!("0 {} 0", if s.sun_manual { s.sun_yaw as f32 } else { env.yaw })),
+            ("pitch", format!("{}", if s.sun_manual { -s.sun_pitch as f32 } else { env.pitch })),
+            ("_light", format!("{} {} {} {}", env.colour[0], env.colour[1], env.colour[2], env.brightness)),
+            ("_ambient", format!("{} {} {} {}", env.ambient[0], env.ambient[1], env.ambient[2], env.ambient_brightness)),
         ],
     ));
     vmf.world_kv = vec![
@@ -527,13 +535,23 @@ fn render_panorama(s: &Settings, world: &mut World, assets: &mut Assets, (min, m
         world.forget_rows_before(cz - 1);
     }
     let eye = glam::Vec3::new(o[0] as f32 + 0.5, o[1] as f32 + 0.5, o[2] as f32 + 0.5);
+    // The sky is drawn on the CPU and the terrain (on a transparent background) is laid over it.
+    let sky = crate::sky::SkyArt::new(&s.jar, crate::sky::SkyState::at(&s.jar, s.time)?, s.moon_phase, s.clouds, eye)?;
+    renderer.fog = [sky.state.fog[0], sky.state.fog[1], sky.state.fog[2]];
+    renderer.clear_alpha = 0.0;
     let fog_end = (far + (max[0] - min[0]).max(max[2] - min[2]) / 2) as f32;
-    for (suffix, f, _, u) in render::SKY_FACES {
+    for (suffix, f, r, u) in render::SKY_FACES {
         let vp = render::face_view_proj(eye, render::source_to_mc(f), render::source_to_mc(u), fog_end * 2.0);
         let mut enc = device.create_command_encoder(&Default::default());
         renderer.draw(&device, &queue, &mut enc, [s.panorama; 2], vp, eye, fog_end);
         queue.submit([enc.finish()]);
-        let img = renderer.read_back(&device, &queue);
+        let mut img = sky.face(f, r, u, s.panorama);
+        for (p, t) in img.pixels_mut().zip(renderer.read_back(&device, &queue).pixels()) {
+            let a = t[3] as f32 / 255.0;
+            for i in 0..3 {
+                p[i] = (t[i] as f32 * a + p[i] as f32 * (1.0 - a)).round() as u8;
+            }
+        }
         let name = format!("skybox/{}_mc{suffix}", s.name);
         materials::write_vtf(&s.out.join(format!("materials/{name}.vtf")), &img, true, false).map_err(|e| e.to_string())?;
         materials::write_vmt(
