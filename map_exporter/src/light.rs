@@ -31,6 +31,10 @@ pub fn colour(assets: &mut Assets, state: &BlockState, shape: &Shape) -> [u8; 3]
     let from_model = shape.elems.iter().flat_map(|e| e.faces.iter().flatten()).find_map(|f| f.layers.first()).map(|l| l.tex.clone());
     let named = [state.name.clone(), state.name.replace("wall_", ""), format!("{}_top", state.name), format!("{}_still", state.name)].map(|n| format!("block/{n}"));
     let img = from_model.into_iter().chain(named).find_map(|t| assets.texture(&t).cloned());
+    // Soul fire's texture is a pale teal; the game shows it blue, and so should the light.
+    if state.name.contains("soul") {
+        return [70, 130, 255];
+    }
     let Some(img) = img else { return [255, 200, 140] };
     let mut px: Vec<[u8; 3]> = img.pixels().filter(|p| p[3] > 128).map(|p| [p[0], p[1], p[2]]).collect();
     if px.is_empty() {

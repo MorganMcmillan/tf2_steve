@@ -896,13 +896,15 @@ fn build_partials(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materia
             continue;
         }
         let base = cell_units(r, p);
+        // Glowing blocks (torches, lanterns) are fullbright on every side, as in the game.
+        let shader = if light::emission(r.state(p).unwrap()) > 0 { Shader::Unlit } else { Shader::Lit };
         for e in &sh.elems {
             if (0..3).any(|a| e.to[a] <= e.from[a]) {
                 continue; // flat quads (rails, vines) have no volume
             }
             let faces: [FaceMat; 6] = std::array::from_fn(|d| match &e.faces[d] {
                 Some(f) if !f.cull.is_some_and(|c| r.shape(add(p, DIRS[c])).map_or(true, |n| n.opaque)) => {
-                    let (mat, width) = mats.face(assets, &f.layers, Shader::Lit);
+                    let (mat, width) = mats.face(assets, &f.layers, shader);
                     FaceMat { mat, u: f.u, v: f.v, width }
                 }
                 _ => nodraw_face(d),
