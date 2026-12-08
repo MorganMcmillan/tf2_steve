@@ -27,6 +27,7 @@ Options:
   --moon-phase <0-7>        0 full moon, 4 new moon (default 0)
   --no-clouds               leave Minecraft's clouds out of the panorama
   --simplify-underground    under cover, make andesite, diorite, granite, tuff, gravel and ores plain stone (fewer brushes)
+  --simplify-water          let water volumes run through lake and sea beds (fewer brushes; may hide bed faces)
   --sun <pitch>,<yaw>       light the map from this sun angle (degrees up, compass yaw) instead of from --time
   --panorama <size>         2D skybox face size rendered from the terrain (default 1024, 0 for TF2's sky)
   --no-lights               don't turn glowing blocks (torches, lava, glowstone...) into light entities
@@ -81,6 +82,7 @@ fn run() -> Result<(), String> {
     let mut emit_lights = true;
     let (mut time, mut moon_phase, mut clouds, mut sun_manual) = (6000.0f32, 0usize, true, false);
     let mut simplify_underground = false;
+    let mut simplify_water = false;
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} needs a value"));
         match a.as_str() {
@@ -109,6 +111,7 @@ fn run() -> Result<(), String> {
             "--moon-phase" => moon_phase = val()?.parse().map_err(|e| format!("--moon-phase: {e}"))?,
             "--no-clouds" => clouds = false,
             "--simplify-underground" => simplify_underground = true,
+            "--simplify-water" => simplify_water = true,
             "--cull-below" => cull_below = val()?.parse().map_err(|e| format!("--cull-below: {e}"))?,
             "--panorama-chunks" => panorama_chunks = val()?.parse().map_err(|e| format!("--panorama-chunks: {e}"))?,
             "-h" | "--help" => {
@@ -140,6 +143,7 @@ fn run() -> Result<(), String> {
         clouds,
         sun_manual,
         simplify_underground,
+        simplify_water,
     };
     let report = export::export(&settings, &|msg| eprintln!("{msg}..."))?;
     for (kind, at) in &report.steve_blocks {
