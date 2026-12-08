@@ -447,8 +447,6 @@ fn shell(x: &Xform, lo: [i64; 3], hi: [i64; 3], t: i64, out: &mut Vec<Solid>) {
     }
 }
 
-type CubeKey = (bool, [FaceMat; 6]);
-
 fn cube_faces(assets: &mut Assets, mats: &mut Materials, sh: &Shape, shader: Shader) -> [FaceMat; 6] {
     std::array::from_fn(|d| match &sh.elems[0].faces[d] {
         Some(f) => {
@@ -459,48 +457,136 @@ fn cube_faces(assets: &mut Assets, mats: &mut Materials, sh: &Shape, shader: Sha
     })
 }
 
-/// Full cubes, greedy-merged. Opaque ones are world brushes; glass and leaves go in `detail`.
-fn build_cubes(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials, world: &mut Vec<Solid>, detail: &mut Vec<Solid>) {
-    let mut keys: HashMap<CubeKey, u32> = HashMap::new();
-    let mut by_id: Vec<CubeKey> = vec![];
-    let mut per_state: HashMap<StateId, u32> = HashMap::new();
-    let key: Vec<u32> = r
-        .grid
-        .cells
-        .iter()
-        .map(|&id| {
-            let sh = &r.shapes[id as usize];
-            if !sh.full {
-                return 0;
-            }
-            *per_state.entry(id).or_insert_with(|| {
-                let k = (sh.opaque, cube_faces(assets, mats, sh, Shader::Lit));
-                let n = keys.len() as u32 + 1;
-                *keys.entry(k.clone()).or_insert_with(|| {
-                    by_id.push(k);
-                    n
-                })
-            })
+/// Faces a cell shows: the material where it is exposed, None where hidden.
+type Shown = [Option<u32>; 6];
+
+/// Interns face materials so `Shown` stays small and comparable.
+#[derive(Default)]
+struct FaceIds {
+    ids: HashMap<FaceMat, u32>,
+    mats: Vec<FaceMat>,
+}
+
+impl FaceIds {
+    fn id(&mut self, f: FaceMat) -> u32 {
+        let n = self.mats.len() as u32;
+        *self.ids.entry(f.clone()).or_insert_with(|| {
+            self.mats.push(f);
+            n
         })
-        .collect();
-    let at = |p: [i32; 3]| r.grid.idx(p).map(|i| key[i]);
-    let exposed = |p: [i32; 3], d: usize, k: u32| -> bool {
-        let n = add(p, DIRS[d]);
-        match at(n) {
-            None => false, // against the sealing shell
-            Some(nk) => {
-                let opaque_n = nk != 0 && by_id[nk as usize - 1].0;
-                !opaque_n && nk != k
+    }
+    fn faces(&self, shown: &Shown) -> [FaceMat; 6] {
+        std::array::from_fn(|d| shown[d].map_or_else(|| nodraw_face(d), |m| self.mats[m as usize].clone()))
+    }
+}
+
+/// Greedy merge (x, then z, then y) where cells constrain only the faces they show: hidden faces
+/// match anything, so a grass top and the stone under it become one box. None = not merged.
+fn greedy_shown(size: [i32; 3], cells: &[Option<Shown>]) -> Vec<([i32; 3], [i32; 3], Shown)> {
+    let at = |x: i32, y: i32, z: i32| ((y * size[2] + z) * size[0] + x) as usize;
+    let mut used = vec![false; cells.len()];
+    let mut out = vec![];
+    // The box's faces after adding every cell in the range, or None if one doesn't fit.
+    let fits = |faces: Shown, lo: [i32; 3], hi: [i32; 3], used: &Vec<bool>| -> Option<Shown> {
+        let mut f = faces;
+        for y in lo[1]..hi[1] {
+            for z in lo[2]..hi[2] {
+                for x in lo[0]..hi[0] {
+                    let j = at(x, y, z);
+                    let c = cells[j].filter(|_| !used[j])?;
+                    for d in 0..6 {
+                        if let Some(m) = c[d] {
+                            match f[d] {
+                                Some(b) if b != m => return None,
+                                _ => f[d] = Some(m),
+                            }
+                        }
+                    }
+                }
             }
         }
+        Some(f)
     };
-    for (lo, hi, k) in greedy(r.grid.size, &key) {
-        let (opaque, faces) = &by_id[k as usize - 1];
-        let faces: [FaceMat; 6] = std::array::from_fn(|d| {
-            if face_cells(lo, hi, d).any(|p| exposed(p, d, k)) { faces[d].clone() } else { nodraw_face(d) }
+    for y in 0..size[1] {
+        for z in 0..size[2] {
+            for x in 0..size[0] {
+                let i = at(x, y, z);
+                let Some(mut faces) = cells[i].filter(|_| !used[i]) else { continue };
+                let mut hi = [x + 1, y + 1, z + 1];
+                while hi[0] < size[0] {
+                    let Some(f) = fits(faces, [hi[0], y, z], [hi[0] + 1, y + 1, z + 1], &used) else { break };
+                    faces = f;
+                    hi[0] += 1;
+                }
+                while hi[2] < size[2] {
+                    let Some(f) = fits(faces, [x, y, hi[2]], [hi[0], y + 1, hi[2] + 1], &used) else { break };
+                    faces = f;
+                    hi[2] += 1;
+                }
+                while hi[1] < size[1] {
+                    let Some(f) = fits(faces, [x, hi[1], z], [hi[0], hi[1] + 1, hi[2]], &used) else { break };
+                    faces = f;
+                    hi[1] += 1;
+                }
+                for yy in y..hi[1] {
+                    for zz in z..hi[2] {
+                        for xx in x..hi[0] {
+                            used[at(xx, yy, zz)] = true;
+                        }
+                    }
+                }
+                out.push(([x, y, z], hi, faces));
+            }
+        }
+    }
+    out
+}
+
+fn grid_pos(g: &Grid, i: usize) -> [i32; 3] {
+    let i = i as i32;
+    [i % g.size[0], i / (g.size[0] * g.size[2]), (i / g.size[0]) % g.size[2]]
+}
+
+/// Full cubes. Opaque ones merge into world brushes (boxes that show nothing are dropped: the
+/// shell already seals the map); glass and leaves merge per appearance into `detail`.
+fn build_cubes(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials, world: &mut Vec<Solid>, detail: &mut Vec<Solid>) {
+    let mut ids = FaceIds::default();
+    let mut state_faces: HashMap<StateId, [u32; 6]> = HashMap::new();
+    let opaque = |p: [i32; 3]| r.shape(p).map_or(true, |s| s.opaque); // outside: against the shell
+    let mut shown: Vec<Option<Shown>> = vec![None; r.grid.cells.len()];
+    let mut trans_key = vec![0u32; r.grid.cells.len()];
+    for (i, &id) in r.grid.cells.iter().enumerate() {
+        let sh = &r.shapes[id as usize];
+        if !sh.full {
+            continue;
+        }
+        let f = *state_faces.entry(id).or_insert_with(|| cube_faces(assets, mats, sh, Shader::Lit).map(|f| ids.id(f)));
+        let p = grid_pos(&r.grid, i);
+        if sh.opaque {
+            shown[i] = Some(std::array::from_fn(|d| (!opaque(add(p, DIRS[d]))).then_some(f[d])));
+        } else {
+            trans_key[i] = f.iter().fold(1u32, |h, m| h.wrapping_mul(31).wrapping_add(*m)) | 1;
+        }
+    }
+    for (lo, hi, faces) in greedy_shown(r.grid.size, &shown) {
+        if faces.iter().any(Option::is_some) {
+            world.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&faces)));
+        }
+    }
+    // Glass and leaves: same appearance merges; faces between equal neighbours vanish.
+    let key_at = |p: [i32; 3]| r.grid.idx(p).map(|j| trans_key[j]);
+    for (lo, hi, k) in greedy(r.grid.size, &trans_key) {
+        let sample = r.grid.cells[r.grid.idx(lo).unwrap()];
+        let f = state_faces[&sample];
+        let shown: Shown = std::array::from_fn(|d| {
+            face_cells(lo, hi, d)
+                .any(|p| {
+                    let n = add(p, DIRS[d]);
+                    !opaque(n) && key_at(n) != Some(k)
+                })
+                .then_some(f[d])
         });
-        let solid = box_solid(x, cell_units(r, lo), cell_units(r, hi), &faces);
-        if *opaque { world.push(solid) } else { detail.push(solid) }
+        detail.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&shown)));
     }
 }
 
@@ -623,73 +709,66 @@ fn build_ramps(r: &Region, x: &Xform, out: &mut Vec<Solid>) {
     }
 }
 
-/// The 1/16 miniature: surface cubes only (buried ones are never seen), water and lava tops.
-/// Columns inside the playable box are left out so the miniature never shows through its walls.
+/// The 1/16 miniature: full cubes (glass and leaves as if solid) merged like the playable box,
+/// plus water and lava surfaces. Columns inside the playable box are left out so the miniature
+/// never shows through its walls.
 fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), x: &Xform, assets: &mut Assets, mats: &mut Materials, out: &mut Vec<Solid>) {
     let in_play = |p: [i32; 3]| {
         let a = add(p, r.grid.min);
         (play.0[0]..=play.1[0]).contains(&a[0]) && (play.0[2]..=play.1[2]).contains(&a[2])
     };
-    let opaque = |p: [i32; 3]| match r.shape(p) {
-        Some(s) => s.opaque || in_play(p),
-        None => false, // the miniature's edge shows its cut face
-    };
-    let mut keys: HashMap<CubeKey, u32> = HashMap::new();
-    let mut by_id: Vec<CubeKey> = vec![];
-    let water_layers = [Layer { tex: "block/water_still".into(), tint: Some([0x3F, 0x76, 0xE4]) }];
-    let lava_layers = [Layer { tex: "block/lava_still".into(), tint: None }];
-    let mut intern = |k: CubeKey| -> u32 {
-        let n = keys.len() as u32 + 1;
-        *keys.entry(k.clone()).or_insert_with(|| {
-            by_id.push(k);
-            n
-        })
-    };
-    let mut state_key: HashMap<StateId, u32> = HashMap::new();
-    let mut key = vec![0u32; r.grid.cells.len()];
+    let blocked = |p: [i32; 3]| r.shape(p).is_some_and(|s| s.full) || in_play(p);
+    // Air reachable from the sky: caves underground are never seen, so their walls are not built.
+    let mut open = vec![false; r.grid.cells.len()];
+    let mut stack: Vec<[i32; 3]> = vec![];
+    for z in 0..r.grid.size[2] {
+        for x in 0..r.grid.size[0] {
+            stack.push([x, r.grid.size[1] - 1, z]);
+        }
+    }
+    while let Some(p) = stack.pop() {
+        let Some(i) = r.grid.idx(p) else { continue };
+        if open[i] || blocked(p) {
+            continue;
+        }
+        open[i] = true;
+        stack.extend(DIRS.iter().map(|d| add(p, *d)));
+    }
+    // Outside the region counts as open, so the miniature's edge shows its cut face.
+    let solid = |p: [i32; 3]| r.grid.idx(p).is_some_and(|i| !open[i]);
+    let mut ids = FaceIds::default();
+    let mut state_faces: HashMap<StateId, [u32; 6]> = HashMap::new();
+    let water = mats.face(assets, &[Layer { tex: "block/water_still".into(), tint: Some([0x3F, 0x76, 0xE4]) }], Shader::Lit);
+    let lava = mats.face(assets, &[Layer { tex: "block/lava_still".into(), tint: None }], Shader::Unlit);
+    let top = |(mat, width): &(String, u32)| FaceMat { mat: mat.clone(), u: DEFAULT_UV[UP].0, v: DEFAULT_UV[UP].1, width: *width };
+    let (water_id, lava_id) = (ids.id(top(&water)), ids.id(top(&lava)));
+    let mut shown: Vec<Option<Shown>> = vec![None; r.grid.cells.len()];
+    let mut fluid_key = vec![0u32; r.grid.cells.len()];
     for (i, &id) in r.grid.cells.iter().enumerate() {
-        let i32_ = i as i32;
-        let p = [i32_ % r.grid.size[0], i32_ / (r.grid.size[0] * r.grid.size[2]), (i32_ / r.grid.size[0]) % r.grid.size[2]];
+        let p = grid_pos(&r.grid, i);
         if in_play(p) {
             continue;
         }
         let sh = &r.shapes[id as usize];
-        let fluid = if sh.kind == Kind::Water || sh.waterlogged {
-            Some((&water_layers[..], Shader::Lit))
-        } else if sh.kind == Kind::Lava {
-            Some((&lava_layers[..], Shader::Unlit))
-        } else {
-            None
-        };
-        if let Some((layers, shader)) = fluid {
+        if sh.full {
+            let f = *state_faces.entry(id).or_insert_with(|| cube_faces(assets, mats, sh, Shader::Lit).map(|f| ids.id(f)));
+            shown[i] = Some(std::array::from_fn(|d| (!solid(add(p, DIRS[d]))).then_some(f[d])));
+        } else if sh.kind == Kind::Water || sh.waterlogged || sh.kind == Kind::Lava {
             let up = add(p, DIRS[UP]);
-            if !r.water(up) && !r.lava(up) && !opaque(up) {
-                let (mat, width) = mats.face(assets, layers, shader);
-                let faces: [FaceMat; 6] = std::array::from_fn(|d| {
-                    if d == UP { FaceMat { mat: mat.clone(), u: DEFAULT_UV[d].0, v: DEFAULT_UV[d].1, width } } else { nodraw_face(d) }
-                });
-                key[i] = intern((false, faces));
+            if !r.water(up) && !r.lava(up) && !solid(up) {
+                fluid_key[i] = if sh.kind == Kind::Lava { lava_id } else { water_id } + 1;
             }
-            continue;
         }
-        if !sh.full || (0..6).all(|d| opaque(add(p, DIRS[d]))) {
-            continue;
-        }
-        key[i] = *state_key.entry(id).or_insert_with(|| {
-            let faces = cube_faces(assets, mats, sh, Shader::Lit);
-            intern((sh.opaque, faces))
-        });
     }
-    for (lo, hi, k) in greedy(r.grid.size, &key) {
-        let faces = &by_id[k as usize - 1].1;
-        let faces: [FaceMat; 6] = std::array::from_fn(|d| {
-            let shown = face_cells(lo, hi, d).any(|p| {
-                let n = add(p, DIRS[d]);
-                !opaque(n) && r.grid.idx(n).map_or(true, |j| key[j] != k)
-            });
-            if shown { faces[d].clone() } else { nodraw_face(d) }
-        });
-        out.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &faces));
+    for (lo, hi, faces) in greedy_shown(r.grid.size, &shown) {
+        if faces.iter().any(Option::is_some) {
+            out.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&faces)));
+        }
+    }
+    for (lo, hi, k) in greedy(r.grid.size, &fluid_key) {
+        let mut faces: Shown = [None; 6];
+        faces[UP] = Some(k - 1);
+        out.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&faces)));
     }
 }
 
@@ -713,6 +792,19 @@ mod tests {
             }
         }
         assert_eq!(greedy(size, &k).iter().map(|b| (b.1[0] - b.0[0]) * (b.1[1] - b.0[1]) * (b.1[2] - b.0[2])).sum::<i32>(), 27 - 8);
+    }
+
+    #[test]
+    fn hidden_faces_merge() {
+        // A grass-topped column over stone: one box, grass on top, nothing else shown.
+        let grass_top: Shown = [None, Some(1), None, None, None, None];
+        let stone: Shown = [None; 6];
+        let boxes = greedy_shown([1, 3, 1], &[Some(stone), Some(stone), Some(grass_top)]);
+        assert_eq!(boxes, vec![([0, 0, 0], [1, 3, 1], grass_top)]);
+        // Two different shown materials on the same side stay apart.
+        let a: Shown = [None, Some(1), None, None, None, None];
+        let b: Shown = [None, Some(2), None, None, None, None];
+        assert_eq!(greedy_shown([2, 1, 1], &[Some(a), Some(b)]).len(), 2);
     }
 
     #[test]

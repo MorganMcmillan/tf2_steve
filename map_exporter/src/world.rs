@@ -56,10 +56,16 @@ impl World {
         Ok(World { region_dir, states: vec![air.clone()], state_ids: HashMap::from([(air, AIR)]), chunks: HashMap::new() })
     }
 
-    pub fn intern(&mut self, name: &str, props: BTreeMap<String, String>) -> StateId {
+    /// Properties the state leaves out take the block's default (StateDefinition's codec does the same).
+    pub fn intern(&mut self, name: &str, mut props: BTreeMap<String, String>) -> StateId {
         let name = name.strip_prefix("minecraft:").unwrap_or(name);
         if matches!(name, "air" | "cave_air" | "void_air") {
             return AIR;
+        }
+        if let Some(defaults) = block_defaults().get(name) {
+            for (k, v) in defaults {
+                props.entry(k.clone()).or_insert_with(|| v.clone());
+            }
         }
         let state = BlockState { name: name.to_string(), props };
         if let Some(&id) = self.state_ids.get(&state) {
@@ -102,7 +108,14 @@ impl World {
         let mut chunk = Chunk::default();
         for s in nbt.sections {
             let Some(bs) = s.block_states else { continue };
-            let palette: Vec<StateId> = bs.palette.into_iter().map(|p| self.intern(&p.name, p.props)).collect();
+            let palette: Vec<StateId> = bs
+                .palette
+                .into_iter()
+                .map(|p| match p {
+                    StateNbt::Default(name) | StateNbt::Wrapped { name } => self.intern(&name, BTreeMap::new()),
+                    StateNbt::Full { name, props } => self.intern(&name, props),
+                })
+                .collect();
             let section = if palette.len() == 1 {
                 Section::Uniform(palette[0])
             } else {
@@ -145,12 +158,29 @@ struct PalettedNbt {
     data: Option<fastnbt::LongArray>,
 }
 
+/// BlockState.CODEC: a bare block name for its default state, else {id, properties}.
+/// In a palette mixing both, NBT's single-type lists wrap the bare names as {"": name}.
+/// Name/Properties is the pre-26 spelling, for chunks the game hasn't upgraded yet.
 #[derive(Deserialize)]
-struct StateNbt {
-    #[serde(rename = "Name")]
-    name: String,
-    #[serde(rename = "Properties", default)]
-    props: BTreeMap<String, String>,
+#[serde(untagged)]
+enum StateNbt {
+    Default(String),
+    Wrapped {
+        #[serde(rename = "")]
+        name: String,
+    },
+    Full {
+        #[serde(rename = "id", alias = "Name")]
+        name: String,
+        #[serde(rename = "properties", alias = "Properties", default)]
+        props: BTreeMap<String, String>,
+    },
+}
+
+/// Default properties per block, from gen_block_defaults.py.
+fn block_defaults() -> &'static HashMap<String, BTreeMap<String, String>> {
+    static D: std::sync::OnceLock<HashMap<String, BTreeMap<String, String>>> = std::sync::OnceLock::new();
+    D.get_or_init(|| serde_json::from_str(include_str!("../block_defaults.json")).expect("block_defaults.json"))
 }
 
 /// Bits per entry on disk: Strategy.createForBlockStates via getConfigurationForPaletteSize.
@@ -258,6 +288,15 @@ fn lz4_block_stream(mut data: &[u8]) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_states() {
+        let mut w = World { region_dir: PathBuf::new(), states: vec![], state_ids: HashMap::new(), chunks: HashMap::new() };
+        let id = w.intern("minecraft:oak_stairs", BTreeMap::from([("facing".into(), "east".into())]));
+        let st = &w.states[id as usize];
+        assert_eq!(st.prop("facing"), Some("east"));
+        assert_eq!(st.prop("half"), Some("bottom"));
+    }
 
     #[test]
     fn bits() {
