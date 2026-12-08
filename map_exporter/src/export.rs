@@ -52,6 +52,9 @@ pub struct Settings {
     pub clouds: bool,
     /// Use `sun_pitch`/`sun_yaw` for the light instead of the time of day.
     pub sun_manual: bool,
+    /// Under cover (caves, hillsides), turn andesite, diorite, granite, tuff, gravel and ores into stone (deepslate
+    /// ones into deepslate): fewer, bigger brushes for the price of plainer cave walls.
+    pub simplify_underground: bool,
 }
 
 #[derive(Default, Debug)]
@@ -374,6 +377,31 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
             report.steve_blocks.entry(kind).or_default().push(add(p, min));
             if s.strip_steve_blocks {
                 *id = if st.prop("waterlogged") == Some("true") { water_id } else { AIR };
+            }
+        }
+    }
+
+    if s.simplify_underground {
+        let stone = world.intern("stone", BTreeMap::new());
+        let deepslate = world.intern("deepslate", BTreeMap::from([("axis".to_string(), "y".to_string())]));
+        let plain = |name: &str| -> Option<StateId> {
+            let n = name.strip_prefix("deepslate_").unwrap_or(name);
+            let common = matches!(n, "andesite" | "diorite" | "granite" | "tuff" | "gravel") || n.ends_with("_ore");
+            common.then(|| if name.starts_with("deepslate_") { deepslate } else { stone })
+        };
+        for z in 0..main.size[2] {
+            for x in 0..main.size[0] {
+                let mut covered = false;
+                for y in (0..main.size[1]).rev() {
+                    let i = main.idx([x, y, z]).unwrap();
+                    let name = &world.states[main.cells[i] as usize].name;
+                    if covered {
+                        if let Some(id) = plain(name) {
+                            main.cells[i] = id;
+                        }
+                    }
+                    covered |= name.ends_with("stone") || name.contains("dirt") || name.contains("grass_block") || name == "deepslate" || name.contains("log") || name.contains("planks");
+                }
             }
         }
     }
