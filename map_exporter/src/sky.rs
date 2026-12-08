@@ -185,12 +185,15 @@ impl SkyState {
         let factor = self.sky_light_factor;
         let (s, _) = angle.to_radians().sin_cos();
         LightEnv {
-            pitch: -e.max(3.0),
+            // Never quite overhead: a straight-down sun lights only up-facing faces, and VRAD's sun sampling is
+            // at its worst there. Capped, side faces facing the sun get light too.
+            pitch: -e.clamp(3.0, 70.0),
             yaw: if s > 0.0 { 0.0 } else { 180.0 },
             colour: tint(c),
-            brightness: (400.0 * factor * ramp).round() as u32,
-            ambient: tint([160.0, 180.0, 210.0]),
-            ambient_brightness: (120.0 * factor.max(0.4)).round() as u32,
+            brightness: (300.0 * factor * ramp).round() as u32,
+            ambient: tint([200.0, 215.0, 235.0]),
+            // Minecraft shades side faces at about 0.6-0.8 of the top; with the sun overhead they get only this.
+            ambient_brightness: (220.0 * factor.max(0.4)).round() as u32,
         }
     }
 }
@@ -449,9 +452,9 @@ mod tests {
     #[test]
     fn light_follows_the_sun_by_day_and_the_moon_by_night() {
         let noon = at(6000.0).light();
-        assert!(noon.pitch < -85.0 && noon.brightness == 400 && noon.colour == [255, 244, 224], "{noon:?}");
+        assert!(noon.pitch == -70.0 && noon.brightness == 300 && noon.colour == [255, 244, 224], "{noon:?}");
         let night = at(18000.0).light();
-        assert!(night.pitch < -85.0 && night.brightness < 150 && night.colour[2] > night.colour[0], "{night:?}");
+        assert!(night.pitch == -70.0 && night.brightness < 150 && night.colour[2] > night.colour[0], "{night:?}");
         // Sunrise: the sun is in the east (+x), so light travels west.
         assert_eq!(at(0.0).light().yaw, 180.0);
         assert_eq!(at(12000.0).light().yaw, 0.0);
