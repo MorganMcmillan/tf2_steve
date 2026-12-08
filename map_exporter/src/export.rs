@@ -408,6 +408,11 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
     } else {
         None
     };
+    let spawns = build_spawns(&main, &x_main);
+    if spawns.is_empty() {
+        report.warnings.push("no flat open ground near the box's centre for player spawns: add info_player_teamspawn in Hammer".into());
+    }
+    vmf.entities.extend(spawns);
     let (lo, hi) = (min.map(|c| c as i64 * BLOCK as i64), max.map(|c| (c + 1) as i64 * BLOCK as i64));
     shell(&x_main, lo, hi, BLOCK as i64, &mut vmf.world);
 
@@ -539,6 +544,52 @@ fn render_panorama(s: &Settings, world: &mut World, assets: &mut Assets, (min, m
         .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Eight team spawns (four each) on open ground nearest the box's centre, plus an `info_player_start`.
+/// A spawn needs a solid top with two free blocks above; leaves are props without collision, so
+/// they and fluids don't count.
+fn build_spawns(r: &Region, x: &Xform) -> Vec<Entity> {
+    let centre = [r.grid.size[0] / 2, 0, r.grid.size[2] / 2];
+    let mut columns: Vec<[i32; 2]> = (0..r.grid.size[2]).flat_map(|z| (0..r.grid.size[0]).map(move |x| [x, z])).collect();
+    columns.sort_by_key(|c| (c[0] - centre[0]).pow(2) + (c[1] - centre[2]).pow(2));
+    let ground = |c: &[i32; 2]| -> Option<i32> {
+        let top = (0..r.grid.size[1]).rev().find(|&y| r.shape([c[0], y, c[1]]).is_some_and(|s| !s.elems.is_empty() || matches!(s.kind, Kind::Water | Kind::Lava) || s.waterlogged))?;
+        let p = [c[0], top, c[1]];
+        let leaves = r.state(p).is_some_and(|s| s.name.ends_with("_leaves"));
+        let free = |dy: i32| {
+            let q = add(p, [0, dy, 0]);
+            r.grid.get(q).is_none() || (r.air_like(q) && !r.water(q) && !r.lava(q))
+        };
+        (r.top_solid(p) && !leaves && !r.water(p) && free(1) && free(2)).then_some(top)
+    };
+    let mut chosen: Vec<[i32; 3]> = vec![];
+    for c in &columns {
+        if (c[0] - centre[0]).pow(2) + (c[1] - centre[2]).pow(2) > 24 * 24 || chosen.len() == 8 {
+            break;
+        }
+        // Spread them out so players don't stand in each other.
+        if chosen.iter().any(|p| (p[0] - c[0]).abs() < 2 && (p[2] - c[1]).abs() < 2) {
+            continue;
+        }
+        if let Some(y) = ground(c) {
+            chosen.push([c[0], y, c[1]]);
+        }
+    }
+    let mut ents = vec![];
+    for (i, p) in chosen.iter().enumerate() {
+        let a = add(*p, r.grid.min);
+        let pos = x.pt([a[0] as i64 * BLOCK as i64 + BLOCK as i64 / 2, (a[1] + 1) as i64 * BLOCK as i64 + 4, a[2] as i64 * BLOCK as i64 + BLOCK as i64 / 2]);
+        let team = if i % 2 == 0 { 2 } else { 3 };
+        ents.push(Entity::new(
+            "info_player_teamspawn",
+            &[("origin", fmt3(pos)), ("angles", "0 0 0".into()), ("TeamNum", team.to_string()), ("StartDisabled", "0".into())],
+        ));
+        if i == 0 {
+            ents.push(Entity::new("info_player_start", &[("origin", fmt3(pos)), ("angles", "0 0 0".into())]));
+        }
+    }
+    ents
 }
 
 /// Source `light` entities for the box's glowing blocks, merged so a glowstone wall or a lava lake
