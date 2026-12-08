@@ -23,7 +23,7 @@ Minecraft:
 
 Output (inside --out, ready to merge into a Source mod folder):
   materials/steve/blocks/*.vtf|vmt   block textures (wool, TNT, rail, stone, fire) and the minecart skin
-  materials/vgui/steve/*.vtf|vmt     HUD sheets (icons.png / widgets.png layout of 1.14)
+  materials/vgui/steve/*.vtf|vmt     HUD sheets (icons.png / widgets.png / bars.png layout of 1.14)
   materials/vgui/steve/items/*.vmt   hotbar item icons
   sound/steve/**/*.wav               sounds, converted from Ogg with ffmpeg
   scripts/game_sounds_steve.txt      soundscript: Steve.<minecraft.event.name>
@@ -119,6 +119,13 @@ ICONS_SPRITES = [
 WIDGETS_SPRITES = [
     ("hud/hotbar", 0, 0, 182, 22),
     ("hud/hotbar_selection", 0, 22, 24, 22),
+]
+# bars.png (BossOverlayGui): each BossInfo.Color's background at v = ordinal * 10, its fill 5 below.
+BARS_SPRITES = [
+    ("boss_bar/blue_background", 0, 10, 182, 5),
+    ("boss_bar/blue_progress", 0, 15, 182, 5),
+    ("boss_bar/red_background", 0, 20, 182, 5),
+    ("boss_bar/red_progress", 0, 25, 182, 5),
 ]
 
 # Block sounds are raised so their loudest sample reaches this level (dBFS); Source can't boost a sound past its volume.
@@ -982,7 +989,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     manifest["files"].append("scripts/steve_sprite_masks.txt")
 
     icons_img = None
-    for sheet, sprites in (("icons", ICONS_SPRITES), ("icons_blu", None), ("widgets", WIDGETS_SPRITES)):
+    for sheet, sprites in (("icons", ICONS_SPRITES), ("icons_blu", None), ("widgets", WIDGETS_SPRITES), ("bars", BARS_SPRITES)):
         if sheet == "icons_blu":
             # BLU's hearts: the icons sheet with its red pixels shifted to blue (tools/recolor_team_assets.py).
             import recolor_team_assets as team
