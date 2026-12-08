@@ -111,7 +111,8 @@ def main() -> int:
         for p in sorted(stage.rglob("*")):
             if p.is_file():
                 rel = p.relative_to(stage).as_posix()
-                add(z, p, f"{NAME}/{rel}", rel == exec_rel)
+                # the bundled ffmpeg too: without +x imageio_ffmpeg skips it, and the host's ffmpeg isn't visible in Steam's container
+                add(z, p, f"{NAME}/{rel}", rel == exec_rel or "/imageio_ffmpeg/binaries/ffmpeg-" in rel)
     print(f"{zpath}: {len(lines) - 2 - len(KEEP)} files, {zpath.stat().st_size / 1e6:.1f} MB")
 
     # The dedicated server: a SteamCMD server has no Steam client, so |appid_N| in gameinfo.txt can't resolve. It finds
