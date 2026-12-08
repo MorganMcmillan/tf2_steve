@@ -1053,7 +1053,9 @@ fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), cull_below: i32, x: &Xform,
     // Air reachable from the sky: caves underground are never seen, so their walls are not built.
     let open = reachable_from_top(&r.grid, blocked);
     // Outside the region counts as open, so the miniature's edge shows its cut face.
-    let solid = |p: [i32; 3]| r.grid.idx(p).is_some_and(|i| !open[i]);
+    // The playable box is a hole in the miniature, and the sky camera sits in it: the faces of the blocks
+    // around the hole, which face it, must be built.
+    let solid = |p: [i32; 3]| r.grid.idx(p).is_some_and(|i| !open[i]) && !in_play(p);
     let mut ids = FaceIds::default();
     let mut state_faces: HashMap<StateId, [u32; 6]> = HashMap::new();
     let water = mats.face(assets, &[Layer { tex: "block/water_still".into(), tint: Some([0x3F, 0x76, 0xE4]) }], Shader::Lit);
