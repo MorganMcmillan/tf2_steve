@@ -809,14 +809,17 @@ fn greedy_shown_overlap(size: [i32; 3], cells: &[Option<Shown>], limit: i32, ove
 fn greedy_shown_extra(size: [i32; 3], cells: &[Option<Shown>], limit: i32, overlap: bool, extra: &[bool]) -> Vec<([i32; 3], [i32; 3], Shown)> {
     let mut best: Option<Vec<_>> = None;
     // Also scan from the other end of x and z (mirrored grid, mirrored back): another seed order, other boxes.
-    for flip in 0..4 {
-        let mirror = |p: [i32; 3]| [if flip & 1 != 0 { size[0] - 1 - p[0] } else { p[0] }, p[1], if flip & 2 != 0 { size[2] - 1 - p[2] } else { p[2] }];
+    for flip in 0..8 {
+        let mirror = |p: [i32; 3]| [if flip & 1 != 0 { size[0] - 1 - p[0] } else { p[0] }, if flip & 4 != 0 { size[1] - 1 - p[1] } else { p[1] }, if flip & 2 != 0 { size[2] - 1 - p[2] } else { p[2] }];
         let swap = |mut f: Shown| {
             if flip & 1 != 0 {
                 f.swap(4, 5);
             }
             if flip & 2 != 0 {
                 f.swap(2, 3);
+            }
+            if flip & 4 != 0 {
+                f.swap(0, 1);
             }
             f
         };
@@ -853,7 +856,7 @@ fn greedy_shown_extra(size: [i32; 3], cells: &[Option<Shown>], limit: i32, overl
             if best.as_ref().map_or(true, |b| boxes.len() < b.len()) {
                 for (lo, hi, f) in boxes.iter_mut() {
                     for ax in 0..3 {
-                        if (ax == 0 && flip & 1 != 0) || (ax == 2 && flip & 2 != 0) {
+                        if (ax == 0 && flip & 1 != 0) || (ax == 1 && flip & 4 != 0) || (ax == 2 && flip & 2 != 0) {
                             (lo[ax], hi[ax]) = (size[ax] - hi[ax], size[ax] - lo[ax]);
                         }
                     }
