@@ -12,8 +12,8 @@ mod world;
 use std::path::PathBuf;
 
 const USAGE: &str = "\
-map_exporter [save folder]          opens the window
-map_exporter --world <save folder> --min x,y,z --max x,y,z --out <mod folder> [options]
+map_exporter [save folder|.schem]   opens the window
+map_exporter --world <save folder|.schem file> --min x,y,z --max x,y,z --out <mod folder> [options]
 
 Exports the box between --min and --max (Minecraft block coordinates, inclusive) as
 <out>/mapsrc/<name>.vmf, with its materials in <out>/materials/mc/.
@@ -125,7 +125,7 @@ fn run() -> Result<(), String> {
         }
     }
     let (Some(world), Some(a), Some(b), Some(out)) = (world, min, max, out) else { return Err(USAGE.into()) };
-    let name = name.unwrap_or_else(|| world.file_name().map_or("minecraft".into(), |n| n.to_string_lossy().replace(' ', "_").to_lowercase()));
+    let name = name.unwrap_or_else(|| (if world.is_file() { world.file_stem() } else { world.file_name() }).map_or("minecraft".into(), |n| n.to_string_lossy().replace(' ', "_").to_lowercase()));
     let settings = export::Settings {
         world,
         jar: jar.unwrap_or_else(|| assets::default_jar("26.3")),

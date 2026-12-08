@@ -42,7 +42,8 @@ struct Chunk {
 }
 
 pub struct World {
-    region_dir: PathBuf,
+    /// None for a schematic: all its chunks are already in `chunks`.
+    region_dir: Option<PathBuf>,
     pub states: Vec<BlockState>,
     state_ids: HashMap<BlockState, StateId>,
     /// None = not generated (or not fully generated): reads as air.
@@ -50,8 +51,16 @@ pub struct World {
 }
 
 impl World {
-    /// `world` is the save folder (the one holding level.dat).
+    fn empty(region_dir: Option<PathBuf>) -> World {
+        let air = BlockState { name: "air".into(), props: BTreeMap::new() };
+        World { region_dir, states: vec![air.clone()], state_ids: HashMap::from([(air, AIR)]), chunks: HashMap::new() }
+    }
+
+    /// `world` is the save folder (the one holding level.dat), or a Sponge .schem file.
     pub fn open(world: &Path) -> io::Result<World> {
+        if world.is_file() {
+            return World::from_schematic(&std::fs::read(world)?);
+        }
         // 26.3 keeps each dimension under dimensions/<namespace>/<path> (DimensionType.getStorageFolder).
         let candidates = [world.join("dimensions/minecraft/overworld/region"), world.join("region")];
         let region_dir = candidates
@@ -59,8 +68,54 @@ impl World {
             .find(|p| p.is_dir())
             .cloned()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no Overworld region folder in {}", world.display())))?;
-        let air = BlockState { name: "air".into(), props: BTreeMap::new() };
-        Ok(World { region_dir, states: vec![air.clone()], state_ids: HashMap::from([(air, AIR)]), chunks: HashMap::new() })
+        Ok(World::empty(Some(region_dir)))
+    }
+
+    /// A gzipped Sponge schematic (v2 or v3) as the whole world: its min corner at 0,0,0, air everywhere else.
+    fn from_schematic(gz: &[u8]) -> io::Result<World> {
+        let mut bytes = Vec::new();
+        flate2::read::GzDecoder::new(gz).read_to_end(&mut bytes)?;
+        let parse = |e: fastnbt::error::Error| bad(format!("not a Sponge schematic: {e}"));
+        let s = match fastnbt::from_bytes::<SchemV3Root>(&bytes) {
+            Ok(r) => r.schematic,
+            Err(_) => fastnbt::from_bytes::<Schem>(&bytes).map_err(parse)?,
+        };
+        let (palette, data) = match (s.blocks, s.palette, s.block_data) {
+            (Some(b), _, _) => (b.palette, b.data),
+            (None, Some(p), Some(d)) => (p, d),
+            _ => return Err(bad("schematic has no block palette or data")),
+        };
+        let (w, h, l) = (s.width as u16 as i32, s.height as u16 as i32, s.length as u16 as i32);
+        let mut world = World::empty(None);
+        let mut ids = vec![AIR; palette.values().map(|&i| i as usize + 1).max().unwrap_or(0)];
+        for (key, i) in palette {
+            // "minecraft:oak_stairs[facing=east,half=bottom]"
+            let (name, props) = key.split_once('[').map_or((key.as_str(), ""), |(n, p)| (n, p.trim_end_matches(']')));
+            let props = props.split(',').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            *ids.get_mut(i as usize).ok_or_else(|| bad("negative palette index"))? = world.intern(name, props);
+        }
+        let mut bytes = data.iter().map(|&b| b as u8);
+        for idx in 0..w * h * l {
+            // Varints, LEB128.
+            let (mut v, mut shift) = (0usize, 0);
+            loop {
+                let b = bytes.next().ok_or_else(|| bad("schematic block data truncated"))?;
+                v |= ((b & 0x7F) as usize) << shift;
+                shift += 7;
+                if b & 0x80 == 0 {
+                    break;
+                }
+            }
+            let id = *ids.get(v).ok_or_else(|| bad(format!("palette index {v} out of range")))?;
+            if id == AIR {
+                continue;
+            }
+            let (x, z, y) = (idx % w, idx / w % l, idx / (w * l));
+            let chunk = world.chunks.entry((x >> 4, z >> 4)).or_insert_with(|| Some(Chunk::default())).as_mut().unwrap();
+            let Section::Packed(cells) = chunk.sections.entry(y >> 4).or_insert_with(|| Section::Packed(Box::new([AIR; 4096]))) else { unreachable!() };
+            cells[(((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize] = id;
+        }
+        Ok(world)
     }
 
     /// Properties the state leaves out take the block's default (StateDefinition's codec does the same).
@@ -86,6 +141,9 @@ impl World {
 
     /// Drops cached chunks north of chunk row `cz` (the panorama walks rows south and can't keep them all).
     pub fn forget_rows_before(&mut self, cz: i32) {
+        if self.region_dir.is_none() {
+            return; // a schematic's chunks can't be read again
+        }
         self.chunks.retain(|k, _| k.1 >= cz);
     }
 
@@ -128,7 +186,8 @@ impl World {
     }
 
     fn load_chunk(&mut self, cx: i32, cz: i32) -> io::Result<Option<Chunk>> {
-        let Some(bytes) = read_chunk_nbt(&self.region_dir, cx, cz)? else { return Ok(None) };
+        let Some(dir) = &self.region_dir else { return Ok(None) };
+        let Some(bytes) = read_chunk_nbt(dir, cx, cz)? else { return Ok(None) };
         let nbt: ChunkNbt = fastnbt::from_bytes(&bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
         // Proto-chunks at the edge of generation are missing features and surface blocks.
         if nbt.status.as_deref().map_or(true, |s| s.trim_start_matches("minecraft:") != "full") {
@@ -160,6 +219,37 @@ impl World {
         }
         Ok(Some(chunk))
     }
+}
+
+#[derive(Deserialize)]
+struct SchemV3Root {
+    #[serde(rename = "Schematic")]
+    schematic: Schem,
+}
+
+/// Sponge v2 keeps Palette/BlockData at the top; v3 nests them under Blocks as Palette/Data.
+#[derive(Deserialize)]
+struct Schem {
+    #[serde(rename = "Width")]
+    width: i16,
+    #[serde(rename = "Height")]
+    height: i16,
+    #[serde(rename = "Length")]
+    length: i16,
+    #[serde(rename = "Blocks")]
+    blocks: Option<SchemBlocks>,
+    #[serde(rename = "Palette")]
+    palette: Option<HashMap<String, i32>>,
+    #[serde(rename = "BlockData")]
+    block_data: Option<fastnbt::ByteArray>,
+}
+
+#[derive(Deserialize)]
+struct SchemBlocks {
+    #[serde(rename = "Palette")]
+    palette: HashMap<String, i32>,
+    #[serde(rename = "Data")]
+    data: fastnbt::ByteArray,
 }
 
 fn bad(msg: impl ToString) -> io::Error {
@@ -320,11 +410,32 @@ mod tests {
 
     #[test]
     fn default_states() {
-        let mut w = World { region_dir: PathBuf::new(), states: vec![], state_ids: HashMap::new(), chunks: HashMap::new() };
+        let mut w = World::empty(None);
         let id = w.intern("minecraft:oak_stairs", BTreeMap::from([("facing".into(), "east".into())]));
         let st = &w.states[id as usize];
         assert_eq!(st.prop("facing"), Some("east"));
         assert_eq!(st.prop("half"), Some("bottom"));
+    }
+
+    #[test]
+    fn schematic_v2() {
+        use std::io::Write;
+        // 130 palette entries so index 129 needs a two-byte varint; 2x1x2 blocks: [stone, air / 129, stairs].
+        let root = fastnbt::nbt!({
+            "Width": 2i16, "Height": 1i16, "Length": 2i16,
+            "Palette": { "minecraft:air": 0, "minecraft:stone": 1, "minecraft:oak_stairs[facing=east]": 129 },
+            "BlockData": fastnbt::ByteArray::new(vec![1, 0, 0x81u8 as i8, 0x01, 1]),
+        });
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gz.write_all(&fastnbt::to_bytes(&root).unwrap()).unwrap();
+        let mut w = World::from_schematic(&gz.finish().unwrap()).unwrap();
+        let (stone, air, stairs, stone2) = (w.get(0, 0, 0), w.get(1, 0, 0), w.get(0, 0, 1), w.get(1, 0, 1));
+        assert_eq!(w.states[stone as usize].name, "stone");
+        assert_eq!(air, AIR);
+        assert_eq!(w.states[stairs as usize].prop("facing"), Some("east"));
+        assert_eq!(stone2, stone);
+        assert_eq!(w.get(50, 0, 0), AIR);
+        assert_eq!(w.get(0, -1, 0), AIR);
     }
 
     #[test]

@@ -89,6 +89,11 @@ enum ExportMsg {
     Done(Result<Report, String>),
 }
 
+/// Where the settings live: in a save folder, or beside a schematic file.
+fn saved_path(world: &Path) -> PathBuf {
+    if world.is_file() { world.with_extension("tf2_export.json") } else { world.join("tf2_export.json") }
+}
+
 pub struct App {
     world_dir: String,
     jar: PathBuf,
@@ -140,11 +145,11 @@ impl App {
     fn open(&mut self, dir: PathBuf) {
         match World::open(&dir) {
             Ok(w) => {
-                self.saved = std::fs::read(dir.join("tf2_export.json"))
+                self.saved = std::fs::read(saved_path(&dir))
                     .ok()
                     .and_then(|b| serde_json::from_slice(&b).ok())
                     .unwrap_or_else(|| Saved {
-                        name: dir.file_name().map_or("minecraft".into(), |n| n.to_string_lossy().replace(' ', "_").to_lowercase()),
+                        name: (if dir.is_file() { dir.file_stem() } else { dir.file_name() }).map_or("minecraft".into(), |n| n.to_string_lossy().replace(' ', "_").to_lowercase()),
                         ..Saved::default()
                     });
                 // MAP_EXPORTER_CAMERA="x,y,z,yaw,pitch" (radians) places the view, for screenshots.
@@ -174,7 +179,7 @@ impl App {
     fn save(&self) {
         if !self.world_dir.is_empty() {
             if let Ok(json) = serde_json::to_vec_pretty(&self.saved) {
-                let _ = std::fs::write(Path::new(&self.world_dir).join("tf2_export.json"), json);
+                let _ = std::fs::write(saved_path(Path::new(&self.world_dir)), json);
             }
         }
     }
@@ -255,6 +260,11 @@ impl App {
             if ui.button("Browse…").clicked() {
                 if let Some(dir) = rfd::FileDialog::new().set_title("Minecraft save folder").pick_folder() {
                     self.open(dir);
+                }
+            }
+            if ui.button("Schematic…").clicked() {
+                if let Some(file) = rfd::FileDialog::new().set_title("Sponge schematic").add_filter("Schematic", &["schem"]).pick_file() {
+                    self.open(file);
                 }
             }
         });
