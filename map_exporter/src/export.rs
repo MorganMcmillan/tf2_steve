@@ -356,22 +356,19 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
     if r.brushes <= BRUSH_BUDGET || s.simplify_underground {
         return Ok(r);
     }
-    let mut s = s.clone();
-    let mut full = r.brushes;
-    if s.sky_water {
-        progress(&format!("{} brushes is too many for VBSP; redoing with the skybox water as props", r.brushes));
-        s.sky_water = false;
-        let mut r1 = export_once(&s, progress)?;
-        if r1.brushes <= BRUSH_BUDGET || s.simplify_underground {
-            r1.warnings.push(format!("{} brushes with TF2 water in the skybox; its water is props instead ({} brushes)", r.brushes, r1.brushes));
-            return Ok(r1);
-        }
-        full = r1.brushes;
+    // Over budget: plain stone underground first, then the skybox water back to props.
+    progress(&format!("{} brushes is too many for VBSP; redoing with plain stone underground", r.brushes));
+    let mut s2 = Settings { simplify_underground: true, ..s.clone() };
+    let mut r2 = export_once(&s2, progress)?;
+    let mut note = format!("{} brushes at full detail; used simplify-underground ({} brushes)", r.brushes, r2.brushes);
+    if r2.brushes > BRUSH_BUDGET && s2.sky_water {
+        progress(&format!("still {} brushes; redoing with the skybox water as props", r2.brushes));
+        s2.sky_water = false;
+        let r3 = export_once(&s2, progress)?;
+        note = format!("{} brushes at full detail; used simplify-underground and props for the skybox water ({} brushes)", r.brushes, r3.brushes);
+        r2 = r3;
     }
-    progress(&format!("{full} brushes is too many for VBSP; redoing with plain stone underground"));
-    let r = Report { brushes: full, ..r };
-    let mut r2 = export_once(&Settings { simplify_underground: true, ..s }, progress)?;
-    r2.warnings.push(format!("{} brushes at full detail; used simplify-underground ({} brushes)", r.brushes, r2.brushes));
+    r2.warnings.push(note);
     if r2.brushes > 8192 {
         r2.warnings.push("still over VBSP's 8192 brush limit: export a smaller box".into());
     }
