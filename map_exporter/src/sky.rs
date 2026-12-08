@@ -154,6 +154,47 @@ pub struct SkyArt {
     eye: Vec3,
 }
 
+/// A `light_environment`'s settings.
+#[derive(Debug, PartialEq)]
+pub struct LightEnv {
+    /// Source angles: pitch (negative = shining down) and yaw, degrees.
+    pub pitch: f32,
+    pub yaw: f32,
+    pub colour: [u8; 3],
+    pub brightness: u32,
+    pub ambient: [u8; 3],
+    pub ambient_brightness: u32,
+}
+
+impl SkyState {
+    /// The light the sky casts: the sun by day, the moon by night, dimmed and tinted the way the game's
+    /// `sky_light_*` tracks tint daylight, and warmed toward the sunrise colour near the horizon.
+    pub fn light(&self) -> LightEnv {
+        let elevation = |a: f32| 90.0 - a.to_radians().cos().acos().to_degrees();
+        let (sun, moon) = (elevation(self.sun_angle), elevation(self.moon_angle));
+        let by_day = sun >= 0.0 || sun >= moon;
+        let (angle, e) = if by_day { (self.sun_angle, sun) } else { (self.moon_angle, moon) };
+        let mut c = if by_day { [255.0, 244.0, 224.0] } else { [200.0, 215.0, 255.0] };
+        if by_day {
+            let (rgb, a) = (self.sunrise, self.sunrise[3]);
+            c = [0, 1, 2].map(|i| c[i] + (rgb[i] * 255.0 - c[i]) * a);
+        }
+        let tint = |c: [f32; 3]| [0, 1, 2].map(|i| (c[i] * self.sky_light[i]).round().clamp(0.0, 255.0) as u8);
+        // A sun near the horizon is weaker and, as in the game, never fully dark: the factor floors at night.
+        let ramp = if by_day { (e / 30.0).clamp(0.25, 1.0) } else { 0.6 };
+        let factor = self.sky_light_factor;
+        let (s, _) = angle.to_radians().sin_cos();
+        LightEnv {
+            pitch: -e.max(3.0),
+            yaw: if s > 0.0 { 0.0 } else { 180.0 },
+            colour: tint(c),
+            brightness: (400.0 * factor * ramp).round() as u32,
+            ambient: tint([160.0, 180.0, 210.0]),
+            ambient_brightness: (120.0 * factor.max(0.4)).round() as u32,
+        }
+    }
+}
+
 /// Minecraft (x east, y up, z south) direction of a body at `angle` degrees on the sun's arc.
 fn arc(angle: f32) -> (Vec3, Vec3, Vec3) {
     let (s, c) = angle.to_radians().sin_cos();
@@ -387,6 +428,17 @@ mod tests {
         for (name, f, r, u) in crate::render::SKY_FACES {
             a.face(f, r, u, 256).save(format!("{dir}/{tick}_{name}.png")).unwrap();
         }
+    }
+
+    #[test]
+    fn light_follows_the_sun_by_day_and_the_moon_by_night() {
+        let noon = at(6000.0).light();
+        assert!(noon.pitch < -85.0 && noon.brightness == 400 && noon.colour == [255, 244, 224], "{noon:?}");
+        let night = at(18000.0).light();
+        assert!(night.pitch < -85.0 && night.brightness < 150 && night.colour[2] > night.colour[0], "{night:?}");
+        // Sunrise: the sun is in the east (+x), so light travels west.
+        assert_eq!(at(0.0).light().yaw, 180.0);
+        assert_eq!(at(12000.0).light().yaw, 0.0);
     }
 
     #[test]
