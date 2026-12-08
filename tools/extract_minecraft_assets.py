@@ -88,6 +88,7 @@ BLOCK_TEXTURES: dict[str, list[str]] = {
     "tnt_bottom": ["textures/block/tnt_bottom.png", "textures/blocks/tnt_bottom.png"],
     "rail": ["textures/block/rail.png", "textures/blocks/rail_normal.png"],
     "rail_corner": ["textures/block/rail_corner.png", "textures/blocks/rail_normal_turned.png"],
+    "ladder": ["textures/block/ladder.png", "textures/blocks/ladder.png"],
     "oak_planks": ["textures/block/oak_planks.png", "textures/blocks/planks_oak.png"],
     "fire_0": ["textures/block/fire_0.png", "textures/blocks/fire_layer_0.png"],
     "fire_1": ["textures/block/fire_1.png", "textures/blocks/fire_layer_1.png"],
@@ -95,7 +96,7 @@ BLOCK_TEXTURES: dict[str, list[str]] = {
     "steve": ["textures/entity/steve.png", "textures/entity/player/wide/steve.png"],  # moved in 1.21.2
     "arrow": ["textures/entity/projectiles/arrow.png", "textures/entity/arrow.png"],  # 32x32 ArrowRenderer texture  # 64x32 player skin (ModelBiped UV layout)
 }
-CUTOUT_TEXTURES = {"rail", "rail_corner", "fire_0", "fire_1", "minecart", "steve", "arrow"}
+CUTOUT_TEXTURES = {"rail", "rail_corner", "ladder", "fire_0", "fire_1", "minecart", "steve", "arrow"}
 
 # 1.20.2+ split icons.png / widgets.png into sprites. Re-assemble them at the
 # 1.14 positions steve::hud uses: (sprite, x, y, w, h) on a 256x256 sheet.
@@ -156,6 +157,8 @@ SOUND_EVENTS = [
     "block.wood.place",
     "block.metal.break",
     "block.metal.place",
+    "block.ladder.break",
+    "block.ladder.place",
     "block.grass.break",  # TNT is grass-type in Minecraft
     "block.grass.place",
     "entity.arrow.shoot",
@@ -912,7 +915,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         manifest["files"].append("materials/steve/items/wither_summon.vtf")
         team_sprites.append(("wither_summon", summon))  # the 3D held item's mask
         iso_icons["wither_summon_large"] = summon_large
-    for icon, base in [("rail", "steve/blocks/rail"), ("minecart", "steve/items/minecart")]:
+    for icon, base in [("rail", "steve/blocks/rail"), ("ladder", "steve/blocks/ladder"), ("minecart", "steve/items/minecart")]:
         if icon == "minecart" and cart_item is None:
             continue
         write_vmt(out / "materials/vgui/steve/items" / f"{icon}.vmt", "UnlitGeneric", {
@@ -928,6 +931,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     backpack["tnt_side"] = iso_icons.get("tnt_side")
     backpack["wool"] = iso_icons.get("red_wool")
     backpack["rail"] = block_png("rail")
+    backpack["ladder"] = block_png("ladder")
     for mob, *_ in MOBS:
         backpack[f"{mob}_spawn_egg"] = sprite_imgs.get(f"{mob}_spawn_egg")
     backpack["wither_summon"] = iso_icons.get("wither_summon_large")
@@ -957,7 +961,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
 
     # Opaque-pixel masks of the held sprites: the game extrudes them into thin 3D items (ItemModelGenerator).
     masks = []
-    sprite_sources = [("rail", block_png("rail"))]
+    sprite_sources = [("rail", block_png("rail")), ("ladder", block_png("ladder"))]
     for icon, names, _ in ITEM_SPRITES:
         img = None
         for n in names:

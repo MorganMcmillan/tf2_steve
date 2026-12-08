@@ -74,8 +74,8 @@ void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::ve
 // Later items are added at the end: the HUD sizes its icon table from the last one (hud_steve.cpp).
 enum class HeldItem { Wool, Rail, Tnt, FlintAndSteel, Minecart, Sword, Bow, Crossbow, RailUp, RailDown, EnderPearl, FireCharge,
                       SpawnEggZombie, SpawnEggRavager, SpawnEggSkeleton, SpawnEggWitherSkeleton, SpawnEggCreeper,
-                      SpawnEggVindicator, SpawnEggGhast, WitherSummon, Lead };
-constexpr int kHeldItemCount = static_cast<int>(HeldItem::Lead) + 1;
+                      SpawnEggVindicator, SpawnEggGhast, WitherSummon, Lead, Ladder };
+constexpr int kHeldItemCount = static_cast<int>(HeldItem::Ladder) + 1;
 struct HeldPose {
     float swingProgress = 0;  // 0..1 through a swing
     float equipProgress = 0;  // 0 raised .. 1 lowered

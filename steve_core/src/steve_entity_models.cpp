@@ -751,6 +751,7 @@ std::map<std::string, SpriteMask>& spriteMasks() {
 const char* spriteMaskName(Texture t) {
     switch (t) {
         case Texture::Rail: return "rail";
+        case Texture::Ladder: return "ladder";
         case Texture::ItemSword: return "sword";
         case Texture::ItemBow: return "bow";
         case Texture::ItemBowPulling0: return "bow_pulling_0";
@@ -868,6 +869,7 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
         case HeldItem::SpawnEggGhast: appendSprite(Texture::ItemGhastSpawnEgg, quads); break;
         case HeldItem::WitherSummon: appendSprite(Texture::ItemWitherSummon, quads); break;
         case HeldItem::Lead: appendSprite(Texture::ItemLead, quads); break;
+        case HeldItem::Ladder: appendSprite(Texture::Ladder, quads); break;
         case HeldItem::Bow: {
             appendSprite(bowTexture(drawTicks), quads);
             break;
