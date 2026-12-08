@@ -491,6 +491,7 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
 
     progress("Writing materials");
     mats.write(&mut assets, &s.out).map_err(|e| e.to_string())?;
+    materials::write_water(&s.out).map_err(|e| e.to_string())?;
     let vmf_path = s.out.join("mapsrc").join(format!("{}.vmf", s.name));
     std::fs::create_dir_all(vmf_path.parent().unwrap()).map_err(|e| e.to_string())?;
     std::fs::write(&vmf_path, vmf.to_text()).map_err(|e| e.to_string())?;
@@ -540,12 +541,15 @@ fn render_panorama(s: &Settings, world: &mut World, assets: &mut Assets, (min, m
     renderer.fog = [sky.state.fog[0], sky.state.fog[1], sky.state.fog[2]];
     renderer.clear_alpha = 0.0;
     let fog_end = (far + (max[0] - min[0]).max(max[2] - min[2]) / 2) as f32;
-    for (suffix, f, r, u) in render::SKY_FACES {
+    for (face, (suffix, f, r, u)) in render::SKY_FACES.into_iter().enumerate() {
         let vp = render::face_view_proj(eye, render::source_to_mc(f), render::source_to_mc(u), fog_end * 2.0);
         let mut enc = device.create_command_encoder(&Default::default());
         renderer.draw(&device, &queue, &mut enc, [s.panorama; 2], vp, eye, fog_end);
         queue.submit([enc.finish()]);
         let mut img = sky.face(f, r, u, s.panorama);
+        if std::env::var_os("SKY_TEST").is_some() {
+            img = crate::sky::test_face(face, s.panorama);
+        }
         for (p, t) in img.pixels_mut().zip(renderer.read_back(&device, &queue).pixels()) {
             let a = t[3] as f32 / 255.0;
             for i in 0..3 {

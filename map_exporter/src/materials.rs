@@ -10,8 +10,80 @@ pub const NODRAW: &str = "tools/toolsnodraw";
 pub const SKYBOX: &str = "tools/toolsskybox";
 pub const PLAYERCLIP: &str = "tools/toolsplayerclip";
 pub const TRIGGER: &str = "tools/tooltrigger";
-/// A water material that ships with TF2 (tf2_misc_dir.vpk).
-pub const WATER: &str = "water/water_2fort";
+/// Our copy of TF2's water_2fort (tf2_misc_dir.vpk), written by `write_water`: same normal map, refraction
+/// and animation, but fogged blue and opaque within about three blocks instead of eight.
+pub const WATER: &str = "mc/water";
+
+pub fn write_water(out: &Path) -> std::io::Result<()> {
+    let text = r#""Water"
+{
+	"%compilewater" 1
+	"%tooltexture" "dev/tfwater_normal"
+	"$abovewater" 1
+	"$envmap" "env_cubemap"
+	"$refracttexture" "_rt_WaterRefraction"
+	"$refractamount" ".32"
+	"$refractblur" "1"
+	"$scale" "[1 1]"
+	"$normalmap" "water/tfwater001_normal"
+	"$surfaceprop" "water"
+	"$bottommaterial" "water/water_2fort_beneath.vmt"
+	"$bumpframe" "0"
+	"$fogenable" 1
+	"$fogcolor" "{30 60 130}"
+	"$fogstart" "-48"
+	"$fogend" "100"
+	"$temp" "[0 0]"
+	"$curr" 0.0
+	"$curr2" 0.0
+	"Proxies"
+	{
+		"AnimatedTexture"
+		{
+			"animatedtexturevar" "$normalmap"
+			"animatedtextureframenumvar" "$bumpframe"
+			"animatedtextureframerate" 30.00
+		}
+		"Sine"
+		{
+			"sineperiod" "24"
+			"sinemin" -0.5
+			"sinemax" 0.5
+			"resultVar" "$curr"
+		}
+		"Sine"
+		{
+			"sineperiod" "16"
+			"sinemin" 0.5
+			"sinemax" -0.5
+			"resultVar" "$curr2"
+		}
+		"Equals"
+		{
+			"srcVar1" "$curr2"
+			"resultVar" "$temp[0]"
+		}
+		"Equals"
+		{
+			"srcVar1" "$curr"
+			"resultVar" "$temp[1]"
+		}
+		"TextureTransform"
+		{
+			"translateVar" "$temp"
+			"resultVar" "$bumptransform"
+		}
+		"WaterLOD"
+		{
+			"dummy" 0
+		}
+	}
+}
+"#;
+    let path = out.join("materials/mc/water.vmt");
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    std::fs::write(path, text)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Shader {
