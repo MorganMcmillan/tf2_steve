@@ -732,10 +732,30 @@ impl FaceIds {
     }
 }
 
-/// Greedy merge (x, then z, then y) where cells constrain only the faces they show: hidden faces
-/// match anything, so a grass top and the stone under it become one box. None = not merged.
+const ALL_ORDERS: [[usize; 3]; 6] = [[0, 2, 1], [2, 0, 1], [0, 1, 2], [1, 0, 2], [2, 1, 0], [1, 2, 0]];
+
+/// Greedy merge where cells constrain only the faces they show: hidden faces match anything, so a grass
+/// top and the stone under it become one box. None = not merged.
 fn greedy_shown(size: [i32; 3], cells: &[Option<Shown>]) -> Vec<([i32; 3], [i32; 3], Shown)> {
-    let at = |x: i32, y: i32, z: i32| ((y * size[2] + z) * size[0] + x) as usize;
+    greedy_shown_limit(size, cells, i32::MAX)
+}
+
+/// As `greedy_shown`, with no box longer than `limit` cells on any side. Tries each order of growing the
+/// axes and keeps the one with the fewest boxes.
+fn greedy_shown_limit(size: [i32; 3], cells: &[Option<Shown>], limit: i32) -> Vec<([i32; 3], [i32; 3], Shown)> {
+    let mut best: Option<Vec<_>> = None;
+    for order in ALL_ORDERS {
+        let boxes = greedy_shown_order(size, cells, order, limit);
+        if best.as_ref().map_or(true, |b| boxes.len() < b.len()) {
+            best = Some(boxes);
+        }
+    }
+    best.unwrap()
+}
+
+/// `order` is the axes in the order a box grows along them (also the scan, fastest loop first).
+fn greedy_shown_order(size: [i32; 3], cells: &[Option<Shown>], order: [usize; 3], limit: i32) -> Vec<([i32; 3], [i32; 3], Shown)> {
+    let at = |p: [i32; 3]| ((p[1] * size[2] + p[2]) * size[0] + p[0]) as usize;
     let mut used = vec![false; cells.len()];
     let mut out = vec![];
     // The box's faces after adding every cell in the range, or None if one doesn't fit.
@@ -744,7 +764,7 @@ fn greedy_shown(size: [i32; 3], cells: &[Option<Shown>]) -> Vec<([i32; 3], [i32;
         for y in lo[1]..hi[1] {
             for z in lo[2]..hi[2] {
                 for x in lo[0]..hi[0] {
-                    let j = at(x, y, z);
+                    let j = at([x, y, z]);
                     let c = cells[j].filter(|_| !used[j])?;
                     for d in 0..6 {
                         if let Some(m) = c[d] {
@@ -759,35 +779,34 @@ fn greedy_shown(size: [i32; 3], cells: &[Option<Shown>]) -> Vec<([i32; 3], [i32;
         }
         Some(f)
     };
-    for y in 0..size[1] {
-        for z in 0..size[2] {
-            for x in 0..size[0] {
-                let i = at(x, y, z);
+    let [a0, a1, a2] = order;
+    for p2 in 0..size[a2] {
+        for p1 in 0..size[a1] {
+            for p0 in 0..size[a0] {
+                let mut lo = [0; 3];
+                (lo[a0], lo[a1], lo[a2]) = (p0, p1, p2);
+                let i = at(lo);
                 let Some(mut faces) = cells[i].filter(|_| !used[i]) else { continue };
-                let mut hi = [x + 1, y + 1, z + 1];
-                while hi[0] < size[0] {
-                    let Some(f) = fits(faces, [hi[0], y, z], [hi[0] + 1, y + 1, z + 1], &used) else { break };
-                    faces = f;
-                    hi[0] += 1;
+                let mut hi = [lo[0] + 1, lo[1] + 1, lo[2] + 1];
+                for a in order {
+                    while hi[a] < size[a] && hi[a] - lo[a] < limit {
+                        // The slab of cells one step beyond the box along `a`.
+                        let (mut slab_lo, mut slab_hi) = (lo, hi);
+                        slab_lo[a] = hi[a];
+                        slab_hi[a] = hi[a] + 1;
+                        let Some(f) = fits(faces, slab_lo, slab_hi, &used) else { break };
+                        faces = f;
+                        hi[a] += 1;
+                    }
                 }
-                while hi[2] < size[2] {
-                    let Some(f) = fits(faces, [x, y, hi[2]], [hi[0], y + 1, hi[2] + 1], &used) else { break };
-                    faces = f;
-                    hi[2] += 1;
-                }
-                while hi[1] < size[1] {
-                    let Some(f) = fits(faces, [x, hi[1], z], [hi[0], hi[1] + 1, hi[2]], &used) else { break };
-                    faces = f;
-                    hi[1] += 1;
-                }
-                for yy in y..hi[1] {
-                    for zz in z..hi[2] {
-                        for xx in x..hi[0] {
-                            used[at(xx, yy, zz)] = true;
+                for y in lo[1]..hi[1] {
+                    for z in lo[2]..hi[2] {
+                        for x in lo[0]..hi[0] {
+                            used[at([x, y, z])] = true;
                         }
                     }
                 }
-                out.push(([x, y, z], hi, faces));
+                out.push((lo, hi, faces));
             }
         }
     }
@@ -1025,6 +1044,9 @@ fn build_ramps(r: &Region, x: &Xform, out: &mut Vec<Solid>) {
     }
 }
 
+/// Longest side of a box in the miniature. VBSP crashed on a prop with a 183-cell-long quad.
+const SKY_BOX_LIMIT: i32 = 32;
+
 /// The 1/16 miniature, as props: full cubes (glass and leaves as if solid) merged like the playable box,
 /// plus water and lava surfaces. Columns inside the playable box are left out so the miniature
 /// never shows through its walls.
@@ -1078,7 +1100,7 @@ fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), cull_below: i32, x: &Xform,
             }
         }
     }
-    for (lo, hi, faces) in greedy_shown(r.grid.size, &shown) {
+    for (lo, hi, faces) in greedy_shown_limit(r.grid.size, &shown, SKY_BOX_LIMIT) {
         box_quads(out, r, x, lo, hi, &ids.faces(&faces), mats);
     }
     for (lo, hi, k) in greedy(r.grid.size, &fluid_key) {
