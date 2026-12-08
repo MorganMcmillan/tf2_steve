@@ -11,7 +11,8 @@ pub const SKYBOX: &str = "tools/toolsskybox";
 pub const PLAYERCLIP: &str = "tools/toolsplayerclip";
 pub const TRIGGER: &str = "tools/tooltrigger";
 /// Our copy of TF2's water_2fort (tf2_misc_dir.vpk), written by `write_water`: same normal map, refraction
-/// and animation, but fogged blue and opaque within about three blocks instead of eight.
+/// and animation, but fogged blue and opaque within about three blocks instead of eight, and with no $envmap (the map has no cubemaps, so
+/// it would reflect the purple missing texture).
 pub const WATER: &str = "mc/water";
 
 pub fn write_water(out: &Path) -> std::io::Result<()> {
@@ -20,7 +21,6 @@ pub fn write_water(out: &Path) -> std::io::Result<()> {
 	"%compilewater" 1
 	"%tooltexture" "dev/tfwater_normal"
 	"$abovewater" 1
-	"$envmap" "env_cubemap"
 	"$refracttexture" "_rt_WaterRefraction"
 	"$refractamount" ".32"
 	"$refractblur" "1"
