@@ -140,6 +140,54 @@ pub fn mesh_chunk(
     out
 }
 
+pub struct Job {
+    pub chunk: (i32, i32),
+    pub min_y: i32,
+}
+
+pub struct Meshed {
+    pub chunk: (i32, i32),
+    pub min_y: i32,
+    pub mesh: MeshData,
+    /// Atlas tiles that exist now and may not have been sent yet.
+    pub tiles: Vec<(u32, RgbaImage)>,
+}
+
+/// Worker threads that mesh chunks. Each has its own World and Assets (they cache and aren't
+/// shareable), and they share one Atlas so a texture has the same tile number in every mesh.
+pub struct Pool {
+    pub jobs: std::sync::mpsc::Sender<Job>,
+    pub done: std::sync::mpsc::Receiver<Meshed>,
+}
+
+pub fn spawn_pool(world_dir: &std::path::Path, jar: &std::path::Path, threads: usize) -> Pool {
+    let (jobs, rx) = std::sync::mpsc::channel::<Job>();
+    let (tx, done) = std::sync::mpsc::channel::<Meshed>();
+    let rx = Arc::new(Mutex::new(rx));
+    let atlas = Arc::new(Mutex::new(Atlas::default()));
+    for _ in 0..threads.max(1) {
+        let (rx, tx, atlas) = (rx.clone(), tx.clone(), atlas.clone());
+        let (world_dir, jar) = (world_dir.to_path_buf(), jar.to_path_buf());
+        std::thread::spawn(move || {
+            let (world, assets) = (World::open(&world_dir), Assets::open(&jar));
+            let (Ok(mut world), Ok(mut assets)) = (world, assets) else {
+                eprintln!("mesher: couldn't open the world or the jar");
+                return;
+            };
+            let mut shapes = vec![];
+            loop {
+                let Ok(job) = rx.lock().unwrap().recv() else { return };
+                let mesh = mesh_chunk(&mut world, &mut shapes, &mut assets, &atlas, job.chunk.0, job.chunk.1, job.min_y, &|_, _| false);
+                let tiles = std::mem::take(&mut atlas.lock().unwrap().pending);
+                if tx.send(Meshed { chunk: job.chunk, min_y: job.min_y, mesh, tiles }).is_err() {
+                    return;
+                }
+            }
+        });
+    }
+    Pool { jobs, done }
+}
+
 fn shape(world: &World, shapes: &mut Vec<Arc<Shape>>, assets: &mut Assets, id: StateId) -> Arc<Shape> {
     while shapes.len() <= id as usize {
         let st = &world.states[shapes.len()];

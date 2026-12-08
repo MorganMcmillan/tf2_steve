@@ -1,17 +1,16 @@
 //! The exporter's window: a 3D view of the world to mark the playable box in, and the export settings.
 
-use crate::assets::{default_jar, Assets};
+use crate::assets::default_jar;
 use crate::export::{self, steve_block, Report, Settings};
-use crate::render::{self, Atlas, MeshData, Renderer};
+use crate::render::{self, Renderer};
 use crate::world::{World, AIR};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke};
 use eframe::wgpu;
 use glam::{Mat4, Vec3, Vec4};
-use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver};
 
 /// What is kept in <world>/tf2_export.json between sessions.
 #[derive(Serialize, Deserialize, Clone)]
@@ -27,6 +26,8 @@ struct Saved {
     sun_yaw: f64,
     panorama: u32,
     panorama_chunks: i32,
+    /// Terrain below this height isn't drawn, so caves under it don't clutter the view.
+    cull_below: i32,
     camera: [f32; 3],
     yaw: f32,
     pitch: f32,
@@ -45,6 +46,7 @@ impl Default for Saved {
             sun_yaw: 135.0,
             panorama: 1024,
             panorama_chunks: 16,
+            cull_below: 48,
             camera: [0.5, 90.0, 0.5],
             yaw: 0.0,
             pitch: -0.7,
@@ -52,39 +54,17 @@ impl Default for Saved {
     }
 }
 
-type Meshed = ((i32, i32), MeshData, Vec<(u32, RgbaImage)>);
-
-/// A thread that owns its own World and meshes the chunks it is asked for.
+/// The mesher threads plus which chunks have been asked for.
 struct Mesher {
-    tx: Sender<(i32, i32)>,
-    rx: Receiver<Meshed>,
+    pool: render::Pool,
     requested: HashSet<(i32, i32)>,
 }
 
 impl Mesher {
-    fn start(world_dir: PathBuf, jar: PathBuf) -> Mesher {
-        let (tx, jobs) = channel::<(i32, i32)>();
-        let (done, rx) = channel::<Meshed>();
-        std::thread::spawn(move || {
-            let world = World::open(&world_dir);
-            let assets = Assets::open(&jar);
-            if let Err(e) = &world {
-                eprintln!("mesher: {e}");
-            }
-            if let Err(e) = &assets {
-                eprintln!("mesher: {e}");
-            }
-            let (Ok(mut world), Ok(mut assets)) = (world, assets) else { return };
-            let atlas = std::sync::Mutex::new(Atlas::default());
-            let mut shapes = vec![];
-            while let Ok(key) = jobs.recv() {
-                let mesh = render::mesh_chunk(&mut world, &mut shapes, &mut assets, &atlas, key.0, key.1, -64, &|_, _| false);
-                if done.send((key, mesh, std::mem::take(&mut atlas.lock().unwrap().pending))).is_err() {
-                    return;
-                }
-            }
-        });
-        Mesher { tx, rx, requested: HashSet::new() }
+    fn start(world_dir: &Path, jar: &Path) -> Mesher {
+        // Leave a couple of cores for the window and the OS.
+        let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(2).max(1));
+        Mesher { pool: render::spawn_pool(world_dir, jar, threads), requested: HashSet::new() }
     }
 }
 
@@ -154,7 +134,7 @@ impl App {
                     }
                 }
                 self.world = Some(w);
-                self.mesher = Some(Mesher::start(dir.clone(), self.jar.clone()));
+                self.mesher = Some(Mesher::start(&dir, &self.jar));
                 if let Some(r) = &mut self.renderer {
                     r.meshes.clear();
                 }
@@ -261,6 +241,15 @@ impl App {
             return;
         }
         ui.add(egui::Slider::new(&mut self.view_chunks, 2..=24).text("view distance (chunks)"));
+        if ui.add(egui::Slider::new(&mut self.saved.cull_below, -64..=320).text("cave culling: hide below y")).changed() {
+            if let Some(r) = &mut self.renderer {
+                r.meshes.clear();
+            }
+            if let Some(m) = &mut self.mesher {
+                m.requested.clear();
+            }
+            self.save();
+        }
         ui.separator();
 
         ui.heading("Playable box");
@@ -434,9 +423,14 @@ impl App {
         let renderer = self.renderer.get_or_insert_with(|| Renderer::new(&rs.device));
         let mesher = self.mesher.as_mut().unwrap();
         // Take finished meshes, ask for missing ones nearest first, drop far ones.
-        while let Ok((key, mesh, tiles)) = mesher.rx.try_recv() {
-            let mut tiles = tiles;
-            renderer.upload(&rs.device, &rs.queue, &mut tiles, key, &mesh);
+        let cull = self.saved.cull_below;
+        while let Ok(mut m) = mesher.pool.done.try_recv() {
+            if m.min_y == cull {
+                renderer.upload(&rs.device, &rs.queue, &mut m.tiles, m.chunk, &m.mesh);
+            } else {
+                // Meshed before the culling level changed; ask again.
+                mesher.requested.remove(&m.chunk);
+            }
         }
         let cam = Vec3::from(self.saved.camera);
         let here = ((cam.x as i32).div_euclid(16), (cam.z as i32).div_euclid(16));
@@ -445,7 +439,7 @@ impl App {
         want.sort_by_key(|k| (k.0 - here.0).pow(2) + (k.1 - here.1).pow(2));
         for k in want {
             mesher.requested.insert(k);
-            let _ = mesher.tx.send(k);
+            let _ = mesher.pool.jobs.send(render::Job { chunk: k, min_y: cull });
         }
         let far = |k: &(i32, i32)| (k.0 - here.0).abs() > r + 2 || (k.1 - here.1).abs() > r + 2;
         renderer.meshes.retain(|k, _| !far(k));
