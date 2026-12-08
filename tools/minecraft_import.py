@@ -11,7 +11,7 @@ It extracts the player's own Minecraft assets (and the team recolours, which the
 Usage:  minecraft_import --mod <tf2_steve folder> --sdk <Source SDK Base 2013 Multiplayer folder>
                          [--minecraft-dir <.minecraft>] [--version <x.y.z>] [--jar <client jar>]
 
-With no --version it tries every installed release from 1.12 up, newest first. The newest one that extracts is the
+With no --version it tries every installed release from 1.14.4 up, newest first. The newest one that extracts is the
 base; anything it lacks (textures Mojang moved or removed) is filled in from the next older versions, textures only,
 until nothing is missing. Files from the newest version are never replaced.
 Exit code 0 on success, 1 on failure (status.txt says why).
@@ -87,13 +87,17 @@ def find_ffmpeg() -> str | None:
         return None
 
 
-def installed_versions(mc_dir: Path) -> list[str]:
-    """Release versions 1.12+ with a jar in the launcher's folder (snapshots and modloader profiles are skipped), newest first."""
+MIN_VERSION = (1, 14, 4)  # the oldest Minecraft the mod supports; the Crafter's rules are ported from it
+MIN_VERSION_STR = ".".join(map(str, MIN_VERSION))
+
+
+def installed_versions(mc_dir: Path, minimum: tuple = MIN_VERSION) -> list[str]:
+    """Release versions at or above `minimum` with a jar in the launcher's folder (snapshots and modloader profiles are skipped), newest first."""
     vdir = mc_dir / "versions"
     key = lambda v: tuple(int(x) for x in v.split("."))
     found = [p.name for p in vdir.glob("*") if re.fullmatch(r"\d+\.\d+(\.\d+)?", p.name)
              and (p / f"{p.name}.jar").is_file()] if vdir.is_dir() else []
-    return sorted((v for v in found if key(v) >= (1, 12)), key=key, reverse=True)
+    return sorted((v for v in found if key(v) >= minimum), key=key, reverse=True)
 
 
 def attempt(version: str, out: Path, mc_dir: Path | None, jar: Path | None,
@@ -174,8 +178,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         versions = installed_versions(mc_dir)
         if not versions:
-            return fail(status, f"No Minecraft: Java Edition 1.12 or newer found in {mc_dir}. Install it with the "
-                                f"official launcher and start it once.", real_stdout)
+            old = installed_versions(mc_dir, (0,))
+            seen = f" Found only: {', '.join(old)}." if old else " No versions found there."
+            return fail(status, f"Minecraft: Java Edition {MIN_VERSION_STR} or newer is required, looked in {mc_dir}.{seen} "
+                                f"Install it with the official launcher and start it once. (Under Proton or Wine this "
+                                f"is the Windows-side folder in the game's prefix, not ~/.minecraft.)", real_stdout)
     print("versions to try, newest first: " + ", ".join(versions))
     fill = folder / "fill"  # an older version's textures, copied into `out` where the base lacks the file
     base: str | None = None
