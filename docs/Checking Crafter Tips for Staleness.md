@@ -6,7 +6,7 @@ The Crafter's respawn-screen tips are `Tip_10_1` … `Tip_10_<Tip_10_Count>` in 
 
 1. Read every `Tip_10_*` line.
 2. For each tip, open the source in the table and compare. Numbers can be ConVar defaults (check the `ConVar` line, not a comment), and a hardcoded literal can differ from its comment.
-3. Edit only tips that are wrong. Keep the wording style: plain words ("right-click", "left click"), because Steve's binds are `+steve_primary` / `+steve_secondary`, so `%+attack2%` key substitution would show the wrong key.
+3. Edit only tips that are wrong. Keep the wording style: plain words ("right-click", "left click"), because Steve's mouse buttons are handled by the HUD (`SteveHandlesKeyInput`), not bound to `+attack` / `+attack2`, so `%+attack2%` key substitution would show the wrong key.
 4. If you add or remove a tip, renumber them with no gaps and update `Tip_10_Count`. `CTFTips` reads `Tip_<class>_<n>` for 1..Count (`source-sdk-2013/src/game/client/tf/tf_tips.cpp`), so a missing number shows a blank tip.
 5. Keep each tip well under 512 characters (the client copies it into a 512-wide buffer). The longest are 15 and 24.
 6. Report what you changed and anything you couldn't verify. Don't fix unrelated strings without asking (see "Known drift" below).
