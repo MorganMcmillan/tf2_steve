@@ -7,7 +7,7 @@ use crate::materials::{self, Materials, Shader, NODRAW, PLAYERCLIP, SKYBOX, TRIG
 use crate::props::{self, Quad};
 use crate::vmf::{dot, Entity, Side, Solid, Vmf, V3};
 use crate::world::{BlockState, StateId, World, AIR};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
 /// MAX_COORD_INTEGER in worldsize.h.
@@ -1039,17 +1039,16 @@ fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials
 /// Playerclip ramps so TF2's 18-unit step can climb Minecraft's 24-unit half-blocks:
 /// a wedge over each bottom stair along its facing, and a wedge in front of every half-block rise.
 fn build_ramps(r: &Region, x: &Xform, out: &mut Vec<Solid>) {
+    // (direction, bottom, top, cell): the wedge for each cell; runs along the slope's cross axis merge below.
+    let mut wedges: Vec<(usize, i64, i64, [i32; 3])> = Vec::new();
     let half = BLOCK as i64 / 2;
     let horizontal = [2usize, 3, 4, 5];
     for i in 0..r.grid.cells.len() as i32 {
         let p = [i % r.grid.size[0], i / (r.grid.size[0] * r.grid.size[2]), (i / r.grid.size[0]) % r.grid.size[2]];
-        let base = cell_units(r, p);
-        let cell = |y0: i64, y1: i64| ([base[0], base[1] + y0, base[2]], [base[0] + BLOCK as i64, base[1] + y1, base[2] + BLOCK as i64]);
         let st = r.state(p).unwrap();
         if st.name.ends_with("_stairs") && st.prop("half") == Some("bottom") {
             if let Some(d) = st.prop("facing").and_then(|f| crate::assets::DIR_NAMES.iter().position(|n| *n == f)) {
-                let (lo, hi) = cell(0, BLOCK as i64);
-                out.push(wedge_solid(x, lo, hi, d));
+                wedges.push((d, 0, BLOCK as i64, p));
             }
             continue;
         }
@@ -1059,8 +1058,7 @@ fn build_ramps(r: &Region, x: &Xform, out: &mut Vec<Solid>) {
             for &d in &horizontal {
                 let n = add(p, DIRS[d]);
                 if r.bottom_slab(n) && r.air_like(add(n, DIRS[UP])) {
-                    let (lo, hi) = cell(0, half);
-                    out.push(wedge_solid(x, lo, hi, d));
+                    wedges.push((d, 0, half, p));
                 }
             }
         }
@@ -1069,11 +1067,26 @@ fn build_ramps(r: &Region, x: &Xform, out: &mut Vec<Solid>) {
             for &d in &horizontal {
                 let n = add(p, DIRS[d]);
                 if r.top_solid(n) && r.air_like(add(n, DIRS[UP])) {
-                    let (lo, hi) = cell(half, BLOCK as i64);
-                    out.push(wedge_solid(x, lo, hi, d));
+                    wedges.push((d, half, BLOCK as i64, p));
                 }
             }
         }
+    }
+    // A wedge is a prism along the axis across its slope, so neighbours there join into one brush.
+    let set: HashSet<_> = wedges.iter().copied().collect();
+    for &(d, y0, y1, p) in &wedges {
+        let cross = if d < 4 { 0 } else { 2 };
+        let mut prev = p;
+        prev[cross] -= 1;
+        if set.contains(&(d, y0, y1, prev)) {
+            continue;
+        }
+        let mut end = p;
+        while set.contains(&(d, y0, y1, { let mut n = end; n[cross] += 1; n })) {
+            end[cross] += 1;
+        }
+        let (a, b) = (cell_units(r, p), cell_units(r, end));
+        out.push(wedge_solid(x, [a[0], a[1] + y0, a[2]], [b[0] + BLOCK as i64, a[1] + y1, b[2] + BLOCK as i64], d));
     }
 }
 
