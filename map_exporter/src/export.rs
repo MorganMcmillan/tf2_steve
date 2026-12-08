@@ -526,8 +526,10 @@ fn export_once(s: &Settings, progress: &dyn Fn(&str), sky_water_brushes: usize) 
         "light_environment",
         &[
             ("origin", fmt3([0.0, 0.0, light_z])),
-            ("angles", format!("0 {} 0", if s.sun_manual { s.sun_yaw as f32 } else { env.yaw })),
-            ("pitch", format!("{}", if s.sun_manual { -s.sun_pitch as f32 } else { env.pitch })),
+            ("angles", format!("0 {} 0", if s.sun_manual { crate::sky::off_axis(s.sun_yaw as f32) } else { env.yaw })),
+            ("pitch", format!("{}", if s.sun_manual { -(s.sun_pitch as f32).min(89.0) } else { env.pitch })),
+            // Averages each luxel over a few jittered rays, so a ray that still slips between brushes isn't full sun.
+            ("SunSpreadAngle", "3".into()),
             ("_light", format!("{} {} {} {}", env.colour[0], env.colour[1], env.colour[2], env.brightness)),
             ("_ambient", format!("{} {} {} {}", env.ambient[0], env.ambient[1], env.ambient[2], env.ambient_brightness)),
         ],

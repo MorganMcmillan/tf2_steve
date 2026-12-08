@@ -2,18 +2,22 @@
 #
 #   compile_map.ps1 -Out <the --out folder> -Name <map name> -Mod <mod folder, e.g. source-sdk-2013/game/mod_tf>
 #
-# Runs vbsp, vvis -fast and vrad -fast -noextra (quick; drop the flags in the script for a final build),
+# Runs vbsp, vvis -fast and vrad -fast -noextra (quick). With -Final it runs vvis and vrad at full quality (vrad -final
+# -StaticPropLighting: centred samples, supersampling, baked leaf lighting), which takes much longer;
 # then copies the bsp and the exported materials and models to <Mod>/custom/<Name>/.
 param(
     [Parameter(Mandatory)] [string]$Out,
     [Parameter(Mandatory)] [string]$Name,
     [Parameter(Mandatory)] [string]$Mod,
+    [switch]$Final,
     [string]$Tf2 = "${env:ProgramFiles(x86)}\Steam\steamapps\common\Team Fortress 2"
 )
 $ErrorActionPreference = "Stop"
 $Out = (Resolve-Path $Out).Path
 $maps = Join-Path $Out "mapsrc"
-foreach ($step in @(@("vbsp", @()), @("vvis", @("-fast")), @("vrad", @("-fast", "-noextra")))) {
+$vvis = if ($Final) { @() } else { @("-fast") }
+$vrad = if ($Final) { @("-final", "-StaticPropLighting") } else { @("-fast", "-noextra") }
+foreach ($step in @(@("vbsp", @()), @("vvis", $vvis), @("vrad", $vrad))) {
     $exe = Join-Path $Tf2 "bin\$($step[0]).exe"
     $target = if ($step[0] -eq "vbsp") { "$Name.vmf" } else { $Name }
     Write-Host "== $($step[0])"

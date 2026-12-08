@@ -188,7 +188,7 @@ impl SkyState {
             // Never quite overhead: a straight-down sun lights only up-facing faces, and VRAD's sun sampling is
             // at its worst there. Capped, side faces facing the sun get light too.
             pitch: -e.clamp(3.0, 70.0),
-            yaw: if s > 0.0 { 0.0 } else { 180.0 },
+            yaw: off_axis(if s > 0.0 { 0.0 } else { 180.0 }),
             colour: tint(c),
             brightness: (300.0 * factor * ramp).round() as u32,
             ambient: tint([200.0, 215.0, 235.0]),
@@ -196,6 +196,12 @@ impl SkyState {
             ambient_brightness: (220.0 * factor.max(0.4)).round() as u32,
         }
     }
+}
+
+/// A sun yaw that isn't a multiple of 90 degrees. VRAD's ray test misses hits exactly on brush edges, and a sun ray with a
+/// zero x or y component runs exactly along the seams between our block-aligned brushes, slipping through whole roofs.
+pub fn off_axis(yaw: f32) -> f32 {
+    if yaw.rem_euclid(90.0) == 0.0 { yaw + 7.0 } else { yaw }
 }
 
 /// Minecraft (x east, y up, z south) direction of a body at `angle` degrees on the sun's arc.
@@ -456,8 +462,8 @@ mod tests {
         let night = at(18000.0).light();
         assert!(night.pitch == -70.0 && night.brightness < 150 && night.colour[2] > night.colour[0], "{night:?}");
         // Sunrise: the sun is in the east (+x), so light travels west.
-        assert_eq!(at(0.0).light().yaw, 180.0);
-        assert_eq!(at(12000.0).light().yaw, 0.0);
+        assert_eq!(at(0.0).light().yaw, 187.0);
+        assert_eq!(at(12000.0).light().yaw, 7.0);
     }
 
     #[test]
