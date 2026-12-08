@@ -3,7 +3,8 @@
 
 use crate::assets::{Assets, Kind, Layer, Shape, BLOCK, DEFAULT_UV, DIRS, UP};
 use crate::materials::{Materials, Shader, NODRAW, PLAYERCLIP, SKYBOX, TRIGGER, WATER};
-use crate::vmf::{Entity, Side, Solid, Vmf, V3};
+use crate::props::{self, Quad};
+use crate::vmf::{dot, Entity, Side, Solid, Vmf, V3};
 use crate::world::{BlockState, StateId, World, AIR};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -204,6 +205,38 @@ fn wedge_solid(x: &Xform, min: [i64; 3], max: [i64; 3], dir: usize) -> Solid {
     Solid::new(sides, inside)
 }
 
+/// Prop quads grouped by 32x32-block tile: (model origin, quads).
+type Tiles = BTreeMap<(i32, i32), (V3, Vec<Quad>)>;
+const TILE: i32 = 32;
+
+/// A merged box's shown faces as prop quads, filed under the tile holding its corner.
+fn box_quads(tiles: &mut Tiles, r: &Region, x: &Xform, lo: [i32; 3], hi: [i32; 3], faces: &[FaceMat; 6], mats: &mut Materials) {
+    let abs = add(lo, r.grid.min);
+    let key = (abs[0].div_euclid(TILE), abs[2].div_euclid(TILE));
+    let corner = [key.0 * TILE, r.grid.min[1], key.1 * TILE].map(|c| c as i64 * BLOCK as i64);
+    let tile = tiles.entry(key).or_insert_with(|| (x.pt(corner), vec![]));
+    let (min, max) = (cell_units(r, lo), cell_units(r, hi));
+    let tex_repeat = BLOCK as f64 / x.div;
+    for (d, f) in faces.iter().enumerate() {
+        if f.mat == NODRAW {
+            continue;
+        }
+        mats.mark_prop(&f.mat);
+        let a = DIRS[d].iter().position(|c| *c != 0).unwrap();
+        let (b, c) = ((a + 1) % 3, (a + 2) % 3);
+        let fixed = if DIRS[d][a] > 0 { max[a] } else { min[a] };
+        let pts = [(min[b], min[c]), (max[b], min[c]), (max[b], max[c]), (min[b], max[c])].map(|(bv, cv)| {
+            let mut p = [0i64; 3];
+            p[a] = fixed;
+            p[b] = bv;
+            p[c] = cv;
+            x.pt(p)
+        });
+        let uv = pts.map(|p| [dot(p, axis(f.u)) / tex_repeat, dot(p, axis(f.v)) / tex_repeat]);
+        tile.1.push(Quad { mat: f.mat.clone(), pts, uv }.facing(axis(DIRS[d])));
+    }
+}
+
 /// Greedy box merge over a key grid (0 = empty): grows along x, then z, then y.
 /// Returns (min, max exclusive, key) in grid coordinates.
 fn greedy(size: [i32; 3], key: &[u32]) -> Vec<([i32; 3], [i32; 3], u32)> {
@@ -336,14 +369,25 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
     });
 
     progress("Building brushes");
+    let stone = world.intern("stone", BTreeMap::new());
     let shapes: Vec<Shape> = world.states.iter().map(|st| assets.shape(st)).collect();
+    // Caves no one can reach from the surface are never seen: fill them so they cost no brushes.
+    // shortcut: a box whose whole top layer is solid (an underground map) comes out empty; flood from a marker then.
+    let open = reachable_from_top(&main, |p| shapes[main.get(p).unwrap() as usize].opaque);
+    for (id, open) in main.cells.iter_mut().zip(open) {
+        if !open && !shapes[*id as usize].opaque {
+            *id = stone;
+        }
+    }
     let mut mats = Materials::default();
     let mut vmf = Vmf::default();
     let mut detail = Entity::new("func_detail", &[]);
 
     let x_main = Xform { origin, div: 1.0, add: [0.0; 3] };
     let main = Region { grid: main, shapes: &shapes, states: &world.states };
-    build_cubes(&main, &x_main, &mut assets, &mut mats, &mut vmf.world, &mut detail.solids);
+    let mut leaf_tiles = Tiles::new();
+    build_cubes(&main, &x_main, &mut assets, &mut mats, &mut vmf.world, &mut detail.solids, &mut leaf_tiles);
+    let mut prop_groups = vec![("leaves", leaf_tiles)];
     build_partials(&main, &x_main, &mut assets, &mut mats, &mut detail.solids);
     build_fluids(&main, &x_main, &mut assets, &mut mats, &mut vmf);
     build_ramps(&main, &x_main, &mut detail.solids);
@@ -363,9 +407,9 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
             return Err("the 3D skybox would overlap the playable box: make the box shorter or move it up".into());
         }
         let region = Region { grid, shapes: &shapes, states: &world.states };
-        let mut sky_solids = vec![];
-        build_sky(&region, (min, max), &x_sky, &mut assets, &mut mats, &mut sky_solids);
-        detail.solids.extend(sky_solids);
+        let mut sky_tiles = Tiles::new();
+        build_sky(&region, (min, max), &x_sky, &mut assets, &mut mats, &mut sky_tiles);
+        prop_groups.push(("sky", sky_tiles));
         let (lo, hi) = (
             region.grid.min.map(|c| c as i64 * BLOCK as i64),
             sky_max.map(|c| (c + 1) as i64 * BLOCK as i64),
@@ -398,6 +442,15 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
         ("detailmaterial".into(), "detail/detailsprites".into()),
         ("comment".into(), format!("Exported from Minecraft; map origin is block {} {} {}", o[0], o[1], o[2])),
     ];
+
+    progress("Compiling props");
+    let mut models = vec![];
+    for (kind, tiles) in prop_groups {
+        models.extend(props::split(&format!("{}_{kind}", s.name), tiles.into_values().collect()));
+    }
+    let (prop_ents, prop_warning) = props::write(&s.out, &s.name, &models).map_err(|e| e.to_string())?;
+    vmf.entities.extend(prop_ents);
+    report.warnings.extend(prop_warning);
 
     progress("Writing materials");
     mats.write(&mut assets, &s.out).map_err(|e| e.to_string())?;
@@ -542,19 +595,48 @@ fn greedy_shown(size: [i32; 3], cells: &[Option<Shown>]) -> Vec<([i32; 3], [i32;
     out
 }
 
+/// Cells reachable from the grid's top layer without passing a `blocked` cell.
+fn reachable_from_top(g: &Grid, blocked: impl Fn([i32; 3]) -> bool) -> Vec<bool> {
+    let mut open = vec![false; g.cells.len()];
+    let mut stack: Vec<[i32; 3]> = vec![];
+    for z in 0..g.size[2] {
+        for x in 0..g.size[0] {
+            stack.push([x, g.size[1] - 1, z]);
+        }
+    }
+    while let Some(p) = stack.pop() {
+        let Some(i) = g.idx(p) else { continue };
+        if open[i] || blocked(p) {
+            continue;
+        }
+        open[i] = true;
+        stack.extend(DIRS.iter().map(|d| add(p, *d)));
+    }
+    open
+}
+
 fn grid_pos(g: &Grid, i: usize) -> [i32; 3] {
     let i = i as i32;
     [i % g.size[0], i / (g.size[0] * g.size[2]), (i / g.size[0]) % g.size[2]]
 }
 
 /// Full cubes. Opaque ones merge into world brushes (boxes that show nothing are dropped: the
-/// shell already seals the map); glass and leaves merge per appearance into `detail`.
-fn build_cubes(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials, world: &mut Vec<Solid>, detail: &mut Vec<Solid>) {
+/// shell already seals the map); glass merges the same way into `detail`. Leaves become props:
+/// a forest's canopies would take thousands of brushes.
+/// shortcut: leaf props have no collision; give them a $collisionmodel if players should stand on trees.
+fn build_cubes(
+    r: &Region,
+    x: &Xform,
+    assets: &mut Assets,
+    mats: &mut Materials,
+    world: &mut Vec<Solid>,
+    detail: &mut Vec<Solid>,
+    props: &mut Tiles,
+) {
     let mut ids = FaceIds::default();
     let mut state_faces: HashMap<StateId, [u32; 6]> = HashMap::new();
     let opaque = |p: [i32; 3]| r.shape(p).map_or(true, |s| s.opaque); // outside: against the shell
     let mut shown: Vec<Option<Shown>> = vec![None; r.grid.cells.len()];
-    let mut trans_key = vec![0u32; r.grid.cells.len()];
     for (i, &id) in r.grid.cells.iter().enumerate() {
         let sh = &r.shapes[id as usize];
         if !sh.full {
@@ -564,8 +646,6 @@ fn build_cubes(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials,
         let p = grid_pos(&r.grid, i);
         if sh.opaque {
             shown[i] = Some(std::array::from_fn(|d| (!opaque(add(p, DIRS[d]))).then_some(f[d])));
-        } else {
-            trans_key[i] = f.iter().fold(1u32, |h, m| h.wrapping_mul(31).wrapping_add(*m)) | 1;
         }
     }
     for (lo, hi, faces) in greedy_shown(r.grid.size, &shown) {
@@ -573,20 +653,34 @@ fn build_cubes(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials,
             world.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&faces)));
         }
     }
-    // Glass and leaves: same appearance merges; faces between equal neighbours vanish.
-    let key_at = |p: [i32; 3]| r.grid.idx(p).map(|j| trans_key[j]);
-    for (lo, hi, k) in greedy(r.grid.size, &trans_key) {
-        let sample = r.grid.cells[r.grid.idx(lo).unwrap()];
-        let f = state_faces[&sample];
-        let shown: Shown = std::array::from_fn(|d| {
-            face_cells(lo, hi, d)
-                .any(|p| {
-                    let n = add(p, DIRS[d]);
-                    !opaque(n) && key_at(n) != Some(k)
+    // Glass and leaves, merged the same way; a canopy shows only its outside.
+    let full = |p: [i32; 3]| r.shape(p).map_or(true, |s| s.full);
+    for leaves in [false, true] {
+        let cells: Vec<Option<Shown>> = r
+            .grid
+            .cells
+            .iter()
+            .enumerate()
+            .map(|(i, &id)| {
+                let sh = &r.shapes[id as usize];
+                let is_leaves = r.states[id as usize].name.ends_with("_leaves");
+                (sh.full && !sh.opaque && is_leaves == leaves).then(|| {
+                    let p = grid_pos(&r.grid, i);
+                    let f = state_faces[&id];
+                    std::array::from_fn(|d| (!full(add(p, DIRS[d]))).then_some(f[d]))
                 })
-                .then_some(f[d])
-        });
-        detail.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&shown)));
+            })
+            .collect();
+        for (lo, hi, faces) in greedy_shown(r.grid.size, &cells) {
+            if !faces.iter().any(Option::is_some) {
+                continue;
+            }
+            if leaves {
+                box_quads(props, r, x, lo, hi, &ids.faces(&faces), mats);
+            } else {
+                detail.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&faces)));
+            }
+        }
     }
 }
 
@@ -630,14 +724,28 @@ fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials
         let i = i as i32;
         [i % r.grid.size[0], i / (r.grid.size[0] * r.grid.size[2]), (i / r.grid.size[0]) % r.grid.size[2]]
     };
-    let water: Vec<u32> = (0..n).map(|i| r.water(pos(i)) as u32).collect();
-    for (lo, hi, _) in greedy(r.grid.size, &water) {
-        let surface = face_cells(lo, hi, UP).any(|p| {
-            let up = add(p, DIRS[UP]);
-            r.grid.get(up).is_some() && !r.water(up) && !r.shape(up).is_some_and(|s| s.opaque)
-        });
-        let faces: [FaceMat; 6] = std::array::from_fn(|d| if d == UP && surface { tool_face(WATER, d) } else { nodraw_face(d) });
-        vmf.world.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &faces));
+    // Water boxes may run through solid cubes (solid wins in VBSP), which keeps them few.
+    // Shown face id 0 marks a water surface.
+    let water: Vec<Option<Shown>> = (0..n)
+        .map(|i| {
+            let p = pos(i);
+            if r.water(p) {
+                let up = add(p, DIRS[UP]);
+                let surface = r.grid.get(up).is_some() && !r.water(up) && !r.shape(up).is_some_and(|s| s.opaque);
+                let mut f: Shown = [None; 6];
+                f[UP] = surface.then_some(0);
+                Some(f)
+            } else {
+                r.shape(p).is_some_and(|s| s.opaque).then_some([None; 6])
+            }
+        })
+        .collect();
+    for (lo, hi, shown) in greedy_shown(r.grid.size, &water) {
+        let has_water = (lo[1]..hi[1]).any(|y| (lo[2]..hi[2]).any(|z| (lo[0]..hi[0]).any(|x| r.water([x, y, z]))));
+        if has_water {
+            let faces: [FaceMat; 6] = std::array::from_fn(|d| if shown[d].is_some() { tool_face(WATER, d) } else { nodraw_face(d) });
+            vmf.world.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &faces));
+        }
     }
 
     let lava: Vec<u32> = (0..n).map(|i| r.lava(pos(i)) as u32).collect();
@@ -709,31 +817,17 @@ fn build_ramps(r: &Region, x: &Xform, out: &mut Vec<Solid>) {
     }
 }
 
-/// The 1/16 miniature: full cubes (glass and leaves as if solid) merged like the playable box,
+/// The 1/16 miniature, as props: full cubes (glass and leaves as if solid) merged like the playable box,
 /// plus water and lava surfaces. Columns inside the playable box are left out so the miniature
 /// never shows through its walls.
-fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), x: &Xform, assets: &mut Assets, mats: &mut Materials, out: &mut Vec<Solid>) {
+fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), x: &Xform, assets: &mut Assets, mats: &mut Materials, out: &mut Tiles) {
     let in_play = |p: [i32; 3]| {
         let a = add(p, r.grid.min);
         (play.0[0]..=play.1[0]).contains(&a[0]) && (play.0[2]..=play.1[2]).contains(&a[2])
     };
     let blocked = |p: [i32; 3]| r.shape(p).is_some_and(|s| s.full) || in_play(p);
     // Air reachable from the sky: caves underground are never seen, so their walls are not built.
-    let mut open = vec![false; r.grid.cells.len()];
-    let mut stack: Vec<[i32; 3]> = vec![];
-    for z in 0..r.grid.size[2] {
-        for x in 0..r.grid.size[0] {
-            stack.push([x, r.grid.size[1] - 1, z]);
-        }
-    }
-    while let Some(p) = stack.pop() {
-        let Some(i) = r.grid.idx(p) else { continue };
-        if open[i] || blocked(p) {
-            continue;
-        }
-        open[i] = true;
-        stack.extend(DIRS.iter().map(|d| add(p, *d)));
-    }
+    let open = reachable_from_top(&r.grid, blocked);
     // Outside the region counts as open, so the miniature's edge shows its cut face.
     let solid = |p: [i32; 3]| r.grid.idx(p).is_some_and(|i| !open[i]);
     let mut ids = FaceIds::default();
@@ -761,14 +855,12 @@ fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), x: &Xform, assets: &mut Ass
         }
     }
     for (lo, hi, faces) in greedy_shown(r.grid.size, &shown) {
-        if faces.iter().any(Option::is_some) {
-            out.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&faces)));
-        }
+        box_quads(out, r, x, lo, hi, &ids.faces(&faces), mats);
     }
     for (lo, hi, k) in greedy(r.grid.size, &fluid_key) {
         let mut faces: Shown = [None; 6];
         faces[UP] = Some(k - 1);
-        out.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&faces)));
+        box_quads(out, r, x, lo, hi, &ids.faces(&faces), mats);
     }
 }
 

@@ -1,6 +1,7 @@
 mod assets;
 mod export;
 mod materials;
+mod props;
 mod vmf;
 mod world;
 

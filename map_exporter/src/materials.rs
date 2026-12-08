@@ -23,6 +23,8 @@ pub enum Shader {
 struct MatDef {
     layers: Vec<Layer>,
     shader: Shader,
+    /// Also used on a static prop: needs a VertexLitGeneric twin in mc_prop/.
+    prop: bool,
 }
 
 #[derive(Default)]
@@ -57,8 +59,14 @@ impl Materials {
     pub fn face(&mut self, assets: &mut Assets, layers: &[Layer], shader: Shader) -> (String, u32) {
         let name = material_name(layers, shader);
         let width = assets.texture(&layers[0].tex).map_or(16, |i| i.width().next_power_of_two());
-        self.used.entry(name.clone()).or_insert_with(|| MatDef { layers: layers.to_vec(), shader });
+        self.used.entry(name.clone()).or_insert_with(|| MatDef { layers: layers.to_vec(), shader, prop: false });
         (name, width)
+    }
+
+    pub fn mark_prop(&mut self, name: &str) {
+        if let Some(d) = self.used.get_mut(name) {
+            d.prop = true;
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -81,6 +89,11 @@ impl Materials {
             }
             let shader = if def.shader == Shader::Unlit { "UnlitGeneric" } else { "LightmappedGeneric" };
             write_vmt(&out.join(format!("materials/{name}.vmt")), shader, &params)?;
+            if def.prop {
+                let shader = if def.shader == Shader::Unlit { "UnlitGeneric" } else { "VertexLitGeneric" };
+                let flat = crate::props::prop_material(name);
+                write_vmt(&out.join(format!("materials/mc_prop/{flat}.vmt")), shader, &params)?;
+            }
         }
         Ok(())
     }
