@@ -284,6 +284,17 @@ struct WitherBrain {
 };
 // WitherEntity.getHeadX/Y/Z: head 0 sits on top (3 blocks up), heads 1 and 2 to the sides (2.2 up, 1.3 out).
 Vec3d witherHeadPos(int head, const Vec3d& feet, float bodyYawDeg);
+
+// A head hitbox in the body frame (blocks): out in front, to the side, up from the feet, and half its size each way.
+struct MobHeadBox {
+    double fwd, side, up, halfFwd, halfSide, halfUp;
+};
+// The heads of a mob, from its model (a ghast has none, a wither three). Returns how many.
+int mobHeadBoxes(MobType type, bool baby, MobHeadBox out[3]);
+// Whether a point (grid space) is in one of its heads, with `margin` blocks to spare.
+bool mobHeadHit(MobType type, bool baby, const Vec3d& feet, float bodyYawDeg, const Vec3d& point, double margin);
+// How far from its centre a head reaches sideways (a wither's outer heads stick out past its hitbox).
+double mobHeadReach(MobType type);
 // WitherEntity.aiStep's steering: with a target it climbs while below it (or below 5 blocks above it while
 // unshielded), and closes in horizontally until within 3 blocks. Returns the new velocity (blocks/tick).
 Vec3d witherSteer(const Vec3d& velocity, const Vec3d& feet, bool hasTarget, const Vec3d& targetFeet, bool powered);

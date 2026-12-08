@@ -814,6 +814,64 @@ Vec3d witherHeadPos(int head, const Vec3d& feet, float bodyYawDeg) {
     return Vec3d{feet.x + std::cos(f) * 1.3, feet.y + 2.2, feet.z + std::sin(f) * 1.3};
 }
 
+// Each head is read off its model (appendBiped, appendCreeper, appendIllager, appendRavager, appendWither).
+int mobHeadBoxes(MobType type, bool baby, MobHeadBox out[3]) {
+    if (baby && type == MobType::Zombie) {  // BipedModel.young: a 0.75-scale head on a half-height body
+        out[0] = {0, 0, 0.9625, 0.1875, 0.1875, 0.1875};  // its model rises above its hitbox, to 1.15
+        return 1;
+    }
+    const double s = mobStats(type).renderScale;
+    switch (type) {
+        case MobType::Zombie:
+        case MobType::Skeleton:
+        case MobType::WitherSkeleton:
+            out[0] = {0, 0, 1.75 * s, 0.25 * s, 0.25 * s, 0.25 * s};
+            return 1;
+        case MobType::Creeper:
+            out[0] = {0, 0, 1.375, 0.25, 0.25, 0.25};
+            return 1;
+        case MobType::Vindicator:
+            out[0] = {0, 0, 1.8125 * s, 0.25 * s, 0.25 * s, 0.3125 * s};
+            return 1;
+        case MobType::Ravager:
+            out[0] = {1.09, 0, 1.56, 0.5, 0.5, 0.625};
+            return 1;
+        case MobType::Wither:  // the model's three heads, drawn at twice its size
+            out[0] = {0, 0, 3.0, 0.5, 0.5, 0.5};
+            out[1] = {0.125, -1.125, 2.625, 0.4, 0.4, 0.4};
+            out[2] = {0.125, 1.125, 2.625, 0.4, 0.4, 0.4};
+            return 3;
+        default:  // a ghast has no head, and nothing hurts the chicken
+            return 0;
+    }
+}
+
+bool mobHeadHit(MobType type, bool baby, const Vec3d& feet, float bodyYawDeg, const Vec3d& point, double margin) {
+    MobHeadBox boxes[3];
+    const int n = mobHeadBoxes(type, baby, boxes);
+    const double yaw = bodyYawDeg * kDegToRad;
+    // Into the body frame: facing (-sin, cos) in x and z, its right-hand side (cos, sin).
+    const double dx = point.x - feet.x, dz = point.z - feet.z;
+    const double fwd = -std::sin(yaw) * dx + std::cos(yaw) * dz;
+    const double side = std::cos(yaw) * dx + std::sin(yaw) * dz;
+    const double up = point.y - feet.y;
+    for (int i = 0; i < n; ++i) {
+        const MobHeadBox& b = boxes[i];
+        if (std::fabs(fwd - b.fwd) <= b.halfFwd + margin && std::fabs(side - b.side) <= b.halfSide + margin &&
+            std::fabs(up - b.up) <= b.halfUp + margin)
+            return true;
+    }
+    return false;
+}
+
+double mobHeadReach(MobType type) {
+    MobHeadBox boxes[3];
+    const int n = mobHeadBoxes(type, false, boxes);
+    double reach = 0.0;
+    for (int i = 0; i < n; ++i) reach = std::max(reach, std::fabs(boxes[i].side) + boxes[i].halfSide);
+    return reach;
+}
+
 Vec3d witherSteer(const Vec3d& velocity, const Vec3d& feet, bool hasTarget, const Vec3d& targetFeet, bool powered) {
     Vec3d v{velocity.x, velocity.y * 0.6, velocity.z};
     if (hasTarget) {

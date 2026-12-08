@@ -1536,6 +1536,43 @@ static void testChickenJockey() {
     CHECK(seatedLo > babyLo + 0.2f);
 }
 
+static void testMobHeads() {
+    MobHeadBox b[3];
+    CHECK(mobHeadBoxes(MobType::Ghast, false, b) == 0 && mobHeadBoxes(MobType::Wither, false, b) == 3);
+    CHECK(mobHeadBoxes(MobType::Zombie, false, b) == 1 && mobHeadBoxes(MobType::Chicken, false, b) == 0);
+    // The head box tops out where the model does.
+    MobPose pose;
+    pose.position = Vec3d{0, 64, 0};
+    for (MobType t : {MobType::Zombie, MobType::Skeleton, MobType::WitherSkeleton, MobType::Creeper, MobType::Vindicator}) {
+        std::vector<Quad> quads;
+        appendMobQuads(t, pose, quads);
+        float hi = -1e9f;
+        for (const Quad& q : quads) for (const MeshVertex& v : q.v) hi = std::max(hi, v.y);
+        mobHeadBoxes(t, false, b);
+        CHECK(std::fabs((hi - 64.0f) - (b[0].up + b[0].halfUp)) < 0.1f);
+    }
+    pose.baby = true;
+    {
+        std::vector<Quad> quads;
+        appendMobQuads(MobType::Zombie, pose, quads);
+        float hi = -1e9f;
+        for (const Quad& q : quads) for (const MeshVertex& v : q.v) hi = std::max(hi, v.y);
+        mobHeadBoxes(MobType::Zombie, true, b);
+        CHECK(std::fabs((hi - 64.0f) - (b[0].up + b[0].halfUp)) < 0.1f);
+    }
+    // A zombie facing +Z (yaw 0): its head is hit at 1.75 up, not at its feet or on its side.
+    const Vec3d feet{10, 64, 10};
+    CHECK(mobHeadHit(MobType::Zombie, false, feet, 0, Vec3d{10, 65.75, 10.2}, 0.05));
+    CHECK(!mobHeadHit(MobType::Zombie, false, feet, 0, Vec3d{10, 64.5, 10.2}, 0.05));
+    CHECK(!mobHeadHit(MobType::Zombie, false, feet, 0, Vec3d{10.6, 65.75, 10}, 0.05));
+    // The same point is off to the side once it faces +X (yaw -90 turns +Z into +X).
+    CHECK(mobHeadHit(MobType::Ravager, false, feet, 0, Vec3d{10, 65.56, 11.1}, 0.05));
+    CHECK(mobHeadHit(MobType::Ravager, false, feet, -90, Vec3d{11.1, 65.56, 10}, 0.05));
+    // A wither's outer heads, reaching past its 0.9-block hitbox.
+    CHECK(mobHeadHit(MobType::Wither, false, feet, 0, Vec3d{11.1, 66.6, 10}, 0.05) && mobHeadHit(MobType::Wither, false, feet, 0, Vec3d{8.9, 66.6, 10}, 0.05));
+    CHECK(mobHeadReach(MobType::Wither) > 1.4 && mobHeadReach(MobType::Zombie) < 0.3 && mobHeadReach(MobType::Ghast) == 0.0);
+}
+
 static void testRavager() {
     const MobStats& r = mobStats(MobType::Ravager);
     CHECK(r.maxHealth == 100 && r.attackDamage == 12 && r.width == 1.95f && r.height == 2.2f);
@@ -1721,6 +1758,7 @@ int main() {
     testSkeletonCreeperVindicator();
     testGhastWither();
     testChickenJockey();
+    testMobHeads();
     testCooldownOverlay();
     testLeash();
     testCrossbowTexture();
