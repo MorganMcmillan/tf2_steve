@@ -549,9 +549,11 @@ fn export_once(s: &Settings, progress: &dyn Fn(&str), sky_water_brushes: usize) 
     progress("Compiling props");
     let mut models = vec![];
     for (kind, tiles) in prop_groups {
+        // Leaves sit in the playable box, so they can be lit from its open top; the skybox miniature is lit as is.
+        let lighting_z = (kind == "leaves").then_some(x_main.pt([0, max[1] as i64 * BLOCK as i64, 0])[2]);
         let mut cache: BTreeMap<String, bool> = BTreeMap::new();
         let mut translucent = |m: &str| *cache.entry(m.to_string()).or_insert_with(|| mats.translucent(&mut assets, m));
-        models.extend(props::split(&format!("{}_{kind}", s.name), tiles.into_values().collect(), &mut translucent));
+        models.extend(props::split(&format!("{}_{kind}", s.name), tiles.into_values().collect(), &mut translucent, lighting_z));
     }
     let (prop_ents, prop_warning) = props::write(&s.out, &s.name, &models).map_err(|e| e.to_string())?;
     vmf.entities.extend(prop_ents);

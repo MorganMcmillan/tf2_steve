@@ -43,13 +43,18 @@ pub struct Model {
     pub name: String,
     pub origin: V3,
     pub quads: Vec<Quad>,
+    /// Where VRAD samples the model's vertex lighting from (an info_lighting is placed there), if not at each vertex.
+    pub lighting: Option<V3>,
 }
 
 /// Splits quads into models that fit studiomdl's limits, keeping each group's origin.
 /// Translucent quads get models of their own: a model with any translucent material is drawn in the
 /// translucent pass whole, sorted by view depth without writing depth, so terrain in the same model
 /// could hide the water as the head turned.
-pub fn split(name: &str, groups: Vec<(V3, Vec<Quad>)>, translucent: &mut dyn FnMut(&str) -> bool) -> Vec<Model> {
+pub fn split(name: &str, groups: Vec<(V3, Vec<Quad>)>, translucent: &mut dyn FnMut(&str) -> bool, lighting_z: Option<f64>) -> Vec<Model> {
+    // A tile model is lit from the open air above its middle: sampled at each vertex, a corner touching a log or the
+    // ground lands inside a brush and the whole merged quad goes black.
+    let centre = |o: V3| lighting_z.map(|z| [o[0] + 16.0 * 48.0, o[1] - 16.0 * 48.0, z]);
     let mut models = vec![];
     for (origin, quads) in groups {
         let (clear, solid): (Vec<Quad>, Vec<Quad>) = quads.into_iter().partition(|q| translucent(&q.mat));
@@ -58,14 +63,14 @@ pub fn split(name: &str, groups: Vec<(V3, Vec<Quad>)>, translucent: &mut dyn FnM
             let mut mats = BTreeSet::new();
             for q in quads {
                 if cur.len() >= MAX_QUADS || (!mats.contains(&q.mat) && mats.len() >= MAX_MATERIALS) {
-                    models.push(Model { name: format!("{name}_{}", models.len()), origin, quads: std::mem::take(&mut cur) });
+                    models.push(Model { name: format!("{name}_{}", models.len()), origin, quads: std::mem::take(&mut cur), lighting: centre(origin) });
                     mats.clear();
                 }
                 mats.insert(q.mat.clone());
                 cur.push(q);
             }
             if !cur.is_empty() {
-                models.push(Model { name: format!("{name}_{}", models.len()), origin, quads: cur });
+                models.push(Model { name: format!("{name}_{}", models.len()), origin, quads: cur, lighting: centre(origin) });
             }
         }
     }
@@ -129,17 +134,20 @@ pub fn write(out: &Path, map: &str, models: &[Model]) -> std::io::Result<(Vec<En
         )?;
         qcs.push(qc);
         let o = m.origin;
-        ents.push(Entity::new(
-            "prop_static",
-            &[
-                ("model", format!("models/mc/{map}/{}.mdl", m.name)),
-                ("origin", format!("{} {} {}", o[0], o[1], o[2])),
-                ("angles", "0 0 0".into()),
-                ("solid", "0".into()),
-                ("disableshadows", "1".into()),
-                ("fademindist", "-1".into()),
-            ],
-        ));
+        let mut kv = vec![
+            ("model", format!("models/mc/{map}/{}.mdl", m.name)),
+            ("origin", format!("{} {} {}", o[0], o[1], o[2])),
+            ("angles", "0 0 0".into()),
+            ("solid", "0".into()),
+            ("disableshadows", "1".into()),
+            ("fademindist", "-1".into()),
+        ];
+        if let Some(l) = m.lighting {
+            let target = format!("{}_light", m.name);
+            ents.push(Entity::new("info_lighting", &[("targetname", target.clone()), ("origin", format!("{} {} {}", l[0], l[1], l[2]))]));
+            kv.push(("lightingorigin", target));
+        }
+        ents.push(Entity::new("prop_static", &kv));
     }
     let warn = if !out.join("gameinfo.txt").exists() {
         Some(format!("{} has no gameinfo.txt, so the props weren't compiled: run studiomdl on {}", out.display(), src.display()))
@@ -181,7 +189,7 @@ mod tests {
     #[test]
     fn splits_at_material_limit() {
         let quads = (0..40).map(|i| quad(&format!("m{i}"))).collect();
-        let models = split("sky", vec![([0.0; 3], quads)], &mut |_| false);
+        let models = split("sky", vec![([0.0; 3], quads)], &mut |_| false, None);
         assert_eq!(models.iter().map(|m| m.quads.len()).collect::<Vec<_>>(), vec![32, 8]);
     }
 
