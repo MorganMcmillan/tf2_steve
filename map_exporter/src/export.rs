@@ -795,10 +795,47 @@ fn greedy_shown_limit(size: [i32; 3], cells: &[Option<Shown>], limit: i32) -> Ve
 /// volumes that may overlap, such as water and buried stone), which makes them bigger and fewer.
 fn greedy_shown_overlap(size: [i32; 3], cells: &[Option<Shown>], limit: i32, overlap: bool) -> Vec<([i32; 3], [i32; 3], Shown)> {
     let mut best: Option<Vec<_>> = None;
-    for order in ALL_ORDERS {
-        let boxes = greedy_shown_order(size, cells, order, limit, overlap);
-        if best.as_ref().map_or(true, |b| boxes.len() < b.len()) {
-            best = Some(boxes);
+    // Also scan from the other end of x and z (mirrored grid, mirrored back): another seed order, other boxes.
+    for flip in 0..4 {
+        let mirror = |p: [i32; 3]| [if flip & 1 != 0 { size[0] - 1 - p[0] } else { p[0] }, p[1], if flip & 2 != 0 { size[2] - 1 - p[2] } else { p[2] }];
+        let swap = |mut f: Shown| {
+            if flip & 1 != 0 {
+                f.swap(4, 5);
+            }
+            if flip & 2 != 0 {
+                f.swap(2, 3);
+            }
+            f
+        };
+        let flipped: Vec<Option<Shown>>;
+        let grid = if flip == 0 {
+            cells
+        } else {
+            let mut v = vec![None; cells.len()];
+            for y in 0..size[1] {
+                for z in 0..size[2] {
+                    for x in 0..size[0] {
+                        let q = mirror([x, y, z]);
+                        v[((q[1] * size[2] + q[2]) * size[0] + q[0]) as usize] = cells[((y * size[2] + z) * size[0] + x) as usize].map(swap);
+                    }
+                }
+            }
+            flipped = v;
+            &flipped
+        };
+        for order in ALL_ORDERS {
+            let mut boxes = greedy_shown_order(size, grid, order, limit, overlap);
+            if best.as_ref().map_or(true, |b| boxes.len() < b.len()) {
+                for (lo, hi, f) in boxes.iter_mut() {
+                    for ax in 0..3 {
+                        if (ax == 0 && flip & 1 != 0) || (ax == 2 && flip & 2 != 0) {
+                            (lo[ax], hi[ax]) = (size[ax] - hi[ax], size[ax] - lo[ax]);
+                        }
+                    }
+                    *f = swap(*f);
+                }
+                best = Some(boxes);
+            }
         }
     }
     best.unwrap()
@@ -1212,6 +1249,41 @@ mod tests {
         let a: Shown = [None, Some(1), None, None, None, None];
         let b: Shown = [None, Some(2), None, None, None, None];
         assert_eq!(greedy_shown([2, 1, 1], &[Some(a), Some(b)]).len(), 2);
+    }
+
+    /// Every required cell lies in a box, and a box holds only cells whose shown faces match its own.
+    #[test]
+    fn greedy_covers_and_agrees() {
+        let size = [5, 4, 6];
+        let mut seed = 12345u32;
+        let mut rnd = move |n: u32| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 16) % n
+        };
+        for overlap in [false, true] {
+            let cells: Vec<Option<Shown>> = (0..120)
+                .map(|_| (rnd(4) != 0).then(|| std::array::from_fn(|_| (rnd(3) == 0).then(|| 1 + rnd(2)))))
+                .collect();
+            let boxes = greedy_shown_overlap(size, &cells, i32::MAX, overlap);
+            let at = |p: [i32; 3]| ((p[1] * size[2] + p[2]) * size[0] + p[0]) as usize;
+            let mut covered = vec![false; 120];
+            for (lo, hi, f) in &boxes {
+                for y in lo[1]..hi[1] {
+                    for z in lo[2]..hi[2] {
+                        for x in lo[0]..hi[0] {
+                            let c = cells[at([x, y, z])].expect("box over an empty cell");
+                            covered[at([x, y, z])] = true;
+                            for d in 0..6 {
+                                assert!(c[d].is_none() || c[d] == f[d], "face {d} of cell {x},{y},{z} differs from its box");
+                            }
+                        }
+                    }
+                }
+            }
+            for i in 0..120 {
+                assert_eq!(cells[i].is_some(), covered[i]);
+            }
+        }
     }
 
     #[test]
