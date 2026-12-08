@@ -77,6 +77,13 @@ pub fn mesh_chunk(
     let water = [Layer { tex: "block/water_still".into(), tint: Some([0x3F, 0x76, 0xE4]) }];
     let lava = [Layer { tex: "block/lava_still".into(), tint: None }];
     // Per section: air is skipped, and solid rock only has faces on its outer layer.
+    // Where terrain was cut at `min_y`, one layer of stone (deepslate below y=0) is left as a floor.
+    let floor_id = if min_y > -64 {
+        let (name, props) = if min_y >= 0 { ("stone", Default::default()) } else { ("deepslate", [("axis".to_string(), "y".to_string())].into()) };
+        world.intern(name, props)
+    } else {
+        0
+    };
     let sections: Vec<(i32, SectionInfo)> = (-4..20).map(|sy| (sy, world.section_info(cx, sy, cz))).collect();
     for x in cx * 16..cx * 16 + 16 {
         for z in cz * 16..cz * 16 + 16 {
@@ -86,23 +93,26 @@ pub fn mesh_chunk(
             // Below `min_y` only terrain open to the sky is drawn; anything under an opaque block is a cave.
             let covered_top = if min_y > -64 { top_opaque(world, shapes, assets, &sections, x, z) } else { i32::MIN };
             for &(sy, info) in &sections {
-                if sy * 16 + 15 < min_y && sy * 16 + 15 < covered_top {
+                if sy * 16 + 15 < min_y - 1 && sy * 16 + 15 < covered_top {
                     continue;
                 }
+                let has_floor = min_y > -64 && covered_top >= min_y && (sy * 16..sy * 16 + 16).contains(&(min_y - 1));
                 let solid_rock = match info {
+                    SectionInfo::Air if has_floor => false,
                     SectionInfo::Air => continue,
                     SectionInfo::Uniform(id) => shape(world, shapes, assets, id).opaque,
                     SectionInfo::Mixed => false,
                 };
                 let edge_column = x & 15 == 0 || x & 15 == 15 || z & 15 == 0 || z & 15 == 15;
                 for y in sy * 16..sy * 16 + 16 {
-                    if y < min_y && y < covered_top {
+                    let floor = has_floor && y == min_y - 1;
+                    if y < min_y && y < covered_top && !floor {
                         continue;
                     }
-                    if solid_rock && !edge_column && y & 15 != 0 && y & 15 != 15 {
+                    if solid_rock && !floor && !edge_column && y & 15 != 0 && y & 15 != 15 {
                         continue;
                     }
-                    let id = world.get(x, y, z);
+                    let id = if floor { floor_id } else { world.get(x, y, z) };
                     if id == 0 {
                         continue;
                     }
@@ -137,7 +147,7 @@ pub fn mesh_chunk(
                     if !same && !above_opaque {
                         let (tile, translucent) = atlas.lock().unwrap().tile(assets, layers);
                         let dst = if translucent { &mut out.translucent } else { &mut out.solid };
-                        let top = BLOCK * 14 / 16; // a still fluid's surface sits at 14/16
+                        let top = BLOCK - BLOCK / 9; // a source block is 8/9 of a block high (FlowingFluid.getOwnHeight)
                         face(dst, base, [0, 0, 0], [BLOCK, top, BLOCK], UP, DEFAULT_UV[UP].0, DEFAULT_UV[UP].1, tile);
                     }
                 }
