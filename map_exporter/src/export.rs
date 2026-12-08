@@ -352,30 +352,36 @@ impl Region<'_> {
 const BRUSH_BUDGET: usize = 8150;
 
 pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
-    let r = export_once(s, progress)?;
-    if r.brushes <= BRUSH_BUDGET || s.simplify_underground {
-        return Ok(r);
+    // The map without the skybox's water brushes; they take whatever brush budget is left.
+    let mut s = s.clone();
+    let mut base = export_once(&s, progress, 0)?;
+    let mut note = None;
+    if base.brushes > BRUSH_BUDGET && !s.simplify_underground {
+        progress(&format!("{} brushes is too many for VBSP; redoing with plain stone underground", base.brushes));
+        s.simplify_underground = true;
+        let r2 = export_once(&s, progress, 0)?;
+        note = Some(format!("{} brushes at full detail; used simplify-underground ({} brushes)", base.brushes, r2.brushes));
+        base = r2;
     }
-    // Over budget: plain stone underground first, then the skybox water back to props.
-    progress(&format!("{} brushes is too many for VBSP; redoing with plain stone underground", r.brushes));
-    let mut s2 = Settings { simplify_underground: true, ..s.clone() };
-    let mut r2 = export_once(&s2, progress)?;
-    let mut note = format!("{} brushes at full detail; used simplify-underground ({} brushes)", r.brushes, r2.brushes);
-    if r2.brushes > BRUSH_BUDGET && s2.sky_water {
-        progress(&format!("still {} brushes; redoing with the skybox water as props", r2.brushes));
-        s2.sky_water = false;
-        let r3 = export_once(&s2, progress)?;
-        note = format!("{} brushes at full detail; used simplify-underground and props for the skybox water ({} brushes)", r.brushes, r3.brushes);
-        r2 = r3;
+    let mut r = base;
+    if s.sky_water && r.brushes < BRUSH_BUDGET {
+        progress("Adding TF2 water to the 3D skybox");
+        let spare = BRUSH_BUDGET - r.brushes;
+        let full = export_once(&s, progress, spare)?;
+        if full.brushes > r.brushes {
+            r = full;
+            r.warnings.push("the skybox's largest water patches are TF2 water; the rest, to stay under the brush limit, are props".to_string());
+        }
     }
-    r2.warnings.push(note);
-    if r2.brushes > 8192 {
-        r2.warnings.push("still over VBSP's 8192 brush limit: export a smaller box".into());
+    r.warnings.extend(note);
+    if r.brushes > 8192 {
+        r.warnings.push("still over VBSP's 8192 brush limit: export a smaller box".into());
     }
-    Ok(r2)
+    Ok(r)
 }
 
-fn export_once(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
+/// `sky_water_brushes`: how many of the skybox's water patches may be TF2 water brushes (the largest go first).
+fn export_once(s: &Settings, progress: &dyn Fn(&str), sky_water_brushes: usize) -> Result<Report, String> {
     let min = [0, 1, 2].map(|i| s.a[i].min(s.b[i]));
     let max = [0, 1, 2].map(|i| s.a[i].max(s.b[i]));
     let mut report = Report::default();
@@ -498,7 +504,7 @@ fn export_once(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> 
         }
         let region = Region { grid, shapes: &shapes, states: &world.states };
         let mut sky_tiles = Tiles::new();
-        build_sky(&region, (min, max), s.cull_below, &x_sky, &mut assets, &mut mats, &mut sky_tiles, s.sky_water.then_some(&mut vmf.world));
+        build_sky(&region, (min, max), s.cull_below, &x_sky, &mut assets, &mut mats, &mut sky_tiles, (sky_water_brushes > 0).then_some((&mut vmf.world, sky_water_brushes)));
         prop_groups.push(("sky", sky_tiles));
         let (lo, hi) = (
             region.grid.min.map(|c| c as i64 * BLOCK as i64),
@@ -1201,7 +1207,7 @@ const SKY_BOX_LIMIT: i32 = 32;
 /// The 1/16 miniature, as props: full cubes (glass and leaves as if solid) merged like the playable box,
 /// plus water and lava surfaces. Columns inside the playable box are left out so the miniature
 /// never shows through its walls.
-fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), cull_below: i32, x: &Xform, assets: &mut Assets, mats: &mut Materials, out: &mut Tiles, mut water_brushes: Option<&mut Vec<Solid>>) {
+fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), cull_below: i32, x: &Xform, assets: &mut Assets, mats: &mut Materials, out: &mut Tiles, water_brushes: Option<(&mut Vec<Solid>, usize)>) {
     let in_play = |p: [i32; 3]| {
         let a = add(p, r.grid.min);
         (play.0[0]..=play.1[0]).contains(&a[0]) && (play.0[2]..=play.1[2]).contains(&a[2])
@@ -1254,13 +1260,26 @@ fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), cull_below: i32, x: &Xform,
     for (lo, hi, faces) in greedy_shown_limit(r.grid.size, &shown, SKY_BOX_LIMIT) {
         box_quads(out, r, x, lo, hi, &ids.faces(&faces), mats);
     }
-    for (lo, hi, k) in greedy(r.grid.size, &fluid_key) {
-        let mut faces: Shown = [None; 6];
-        if let (Some(world), true) = (water_brushes.as_deref_mut(), k - 1 == water_id) {
-            let faces: [FaceMat; 6] = std::array::from_fn(|d| if d == UP { tool_face(WATER, d) } else { nodraw_face(d) });
-            world.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &faces));
+    let mut patches = greedy(r.grid.size, &fluid_key);
+    // The largest water patches become TF2 water brushes, as many as the budget allows.
+    let mut brushes = 0;
+    if let Some((world, limit)) = water_brushes {
+        patches.sort_by_key(|(lo, hi, _)| std::cmp::Reverse((hi[0] - lo[0]) as i64 * (hi[2] - lo[2]) as i64));
+        let faces: [FaceMat; 6] = std::array::from_fn(|d| if d == UP { tool_face(WATER, d) } else { nodraw_face(d) });
+        for (lo, hi, k) in &patches {
+            if brushes < limit && *k - 1 == water_id {
+                world.push(box_solid(x, cell_units(r, *lo), cell_units(r, *hi), &faces));
+                brushes += 1;
+            }
+        }
+    }
+    let mut taken = 0;
+    for (lo, hi, k) in patches {
+        if k - 1 == water_id && taken < brushes {
+            taken += 1;
             continue;
         }
+        let mut faces: Shown = [None; 6];
         faces[UP] = Some(k - 1);
         box_quads(out, r, x, lo, hi, &ids.faces(&faces), mats);
     }
