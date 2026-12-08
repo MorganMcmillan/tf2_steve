@@ -816,7 +816,7 @@ fn greedy_shown_order(size: [i32; 3], cells: &[Option<Shown>], order: [usize; 3]
             for z in lo[2]..hi[2] {
                 for x in lo[0]..hi[0] {
                     let j = at([x, y, z]);
-                    let c = cells[j].filter(|c| !used[j] || (overlap && c.iter().all(Option::is_none)))?;
+                    let c = cells[j].filter(|_| !used[j] || overlap)?;
                     for d in 0..6 {
                         if let Some(m) = c[d] {
                             match f[d] {
