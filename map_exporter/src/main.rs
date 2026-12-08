@@ -1,6 +1,7 @@
 mod assets;
 mod export;
 mod gui;
+mod light;
 mod materials;
 mod props;
 mod render;
@@ -23,6 +24,7 @@ Options:
   --keep-steve-blocks       keep wool, TNT, rails, ladders and fire as map geometry (default: left out)
   --sun <pitch>,<yaw>       sun angle in degrees (default 50,135)
   --panorama <size>         2D skybox face size rendered from the terrain (default 1024, 0 for TF2's sky)
+  --no-lights               don't turn glowing blocks (torches, lava, glowstone...) into light entities
   --cull-below <y>          below this height the background only keeps terrain open to the sky (default 48, -64 for none)
   --panorama-chunks <n>     chunks beyond the 3D skybox drawn into the panorama (default 16)";
 
@@ -71,6 +73,7 @@ fn run() -> Result<(), String> {
     let (mut skybox_chunks, mut strip, mut sun) = (8, true, (50.0, 135.0));
     let (mut panorama, mut panorama_chunks) = (1024u32, 16);
     let mut cull_below = 48;
+    let mut emit_lights = true;
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} needs a value"));
         match a.as_str() {
@@ -93,6 +96,7 @@ fn run() -> Result<(), String> {
                     return Err("--panorama must be a power of two".into());
                 }
             }
+            "--no-lights" => emit_lights = false,
             "--cull-below" => cull_below = val()?.parse().map_err(|e| format!("--cull-below: {e}"))?,
             "--panorama-chunks" => panorama_chunks = val()?.parse().map_err(|e| format!("--panorama-chunks: {e}"))?,
             "-h" | "--help" => {
@@ -118,6 +122,7 @@ fn run() -> Result<(), String> {
         panorama,
         panorama_chunks,
         cull_below,
+        emit_lights,
     };
     let report = export::export(&settings, &|msg| eprintln!("{msg}..."))?;
     for (kind, at) in &report.steve_blocks {

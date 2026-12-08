@@ -2,6 +2,7 @@
 //! terrain around it, water, lava and stair/slab ramps.
 
 use crate::assets::{Assets, Kind, Layer, Shape, BLOCK, DEFAULT_UV, DIRS, UP};
+use crate::light;
 use crate::materials::{self, Materials, Shader, NODRAW, PLAYERCLIP, SKYBOX, TRIGGER, WATER};
 use crate::props::{self, Quad};
 use crate::vmf::{dot, Entity, Side, Solid, Vmf, V3};
@@ -42,6 +43,8 @@ pub struct Settings {
     pub panorama_chunks: i32,
     /// In the background (3D skybox and panorama), terrain below this height is drawn only where it is open to the sky.
     pub cull_below: i32,
+    /// Minecraft's glowing blocks (torches, lava, glowstone...) become Source `light` entities.
+    pub emit_lights: bool,
 }
 
 #[derive(Default, Debug)]
@@ -397,6 +400,14 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
     build_partials(&main, &x_main, &mut assets, &mut mats, &mut detail.solids);
     build_fluids(&main, &x_main, &mut assets, &mut mats, &mut vmf);
     build_ramps(&main, &x_main, &mut detail.solids);
+    let light_warning = if s.emit_lights {
+        progress("Placing lights");
+        let (lights, warning) = build_lights(&main, &x_main, &mut assets);
+        vmf.entities.extend(lights);
+        warning
+    } else {
+        None
+    };
     let (lo, hi) = (min.map(|c| c as i64 * BLOCK as i64), max.map(|c| (c + 1) as i64 * BLOCK as i64));
     shell(&x_main, lo, hi, BLOCK as i64, &mut vmf.world);
 
@@ -463,6 +474,7 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
     let (prop_ents, prop_warning) = props::write(&s.out, &s.name, &models).map_err(|e| e.to_string())?;
     vmf.entities.extend(prop_ents);
     report.warnings.extend(prop_warning);
+    report.warnings.extend(light_warning);
 
     progress("Writing materials");
     mats.write(&mut assets, &s.out).map_err(|e| e.to_string())?;
@@ -527,6 +539,65 @@ fn render_panorama(s: &Settings, world: &mut World, assets: &mut Assets, (min, m
         .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Source `light` entities for the box's glowing blocks, merged so a glowstone wall or a lava lake
+/// doesn't become thousands of them. Returns a warning when there are enough to slow VRAD.
+fn build_lights(r: &Region, x: &Xform, assets: &mut Assets) -> (Vec<Entity>, Option<String>) {
+    let mut colours: HashMap<StateId, [u8; 3]> = HashMap::new();
+    let mut found = vec![];
+    for (i, &id) in r.grid.cells.iter().enumerate() {
+        if id == AIR {
+            continue;
+        }
+        let state = &r.states[id as usize];
+        let level = light::emission(state);
+        if level == 0 {
+            continue;
+        }
+        let p = grid_pos(&r.grid, i);
+        let sh = &r.shapes[id as usize];
+        // Only the surface of a mass of emitters shines out of it.
+        let buried = DIRS.iter().all(|d| r.grid.get(add(p, *d)).is_some_and(|n| r.shapes[n as usize].opaque || r.states[n as usize].name == state.name));
+        if buried {
+            continue;
+        }
+        // The light must sit in open space; inside a brush VRAD blocks it.
+        let at = if !sh.opaque { Some(p) } else { [UP, 2, 3, 4, 5, 0].iter().map(|&d| add(p, DIRS[d])).find(|&n| r.shape(n).is_some_and(|s| !s.opaque)) };
+        let Some(at) = at else { continue };
+        let colour = *colours.entry(id).or_insert_with(|| light::colour(assets, state, sh));
+        found.push(light::Emitter { at, level, colour });
+    }
+    let clusters = light::cluster(&found);
+    let mut ents = vec![];
+    for c in &clusters {
+        let centre = c.centroid();
+        let d2 = |m: &[i32; 3]| (0..3).map(|k| (m[k] as f64 - centre[k]).powi(2)).sum::<f64>();
+        let cell = centre.map(|v| v.round() as i32);
+        // A centre that landed in rock falls back to the member nearest it.
+        let cell = if r.shape(cell).is_some_and(|s| !s.opaque) { cell } else { *c.members.iter().min_by(|a, b| d2(a).total_cmp(&d2(b))).unwrap() };
+        let spread = c.members.iter().map(|m| (0..3).map(|k| (m[k] as f64 - centre[k]).abs()).fold(0.0, f64::max)).fold(0.0, f64::max);
+        let (fifty, zero) = light::distances(c.level, spread);
+        let a = add(cell, r.grid.min);
+        let pos = x.pt([0, 1, 2].map(|k| a[k] as i64 * BLOCK as i64 + BLOCK as i64 / 2));
+        let [cr, cg, cb] = c.colour;
+        ents.push(Entity::new(
+            "light",
+            &[
+                ("origin", fmt3(pos)),
+                ("_light", format!("{cr} {cg} {cb} {}", light::brightness(c.level, c.members.len()))),
+                ("_lightHDR", "-1 -1 -1 1".into()),
+                ("_lightscaleHDR", "1".into()),
+                ("_constant_attn", "0".into()),
+                ("_linear_attn", "0".into()),
+                ("_quadratic_attn", "1".into()),
+                ("_fifty_percent_distance", format!("{fifty}")),
+                ("_zero_percent_distance", format!("{zero}")),
+            ],
+        ));
+    }
+    let warning = (ents.len() > 1000).then(|| format!("{} lights: VRAD will be slow, and the limit is 8192. Leave some out or turn lights off.", ents.len()));
+    (ents, warning)
 }
 
 fn fmt3(p: V3) -> String {

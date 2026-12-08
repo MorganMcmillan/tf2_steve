@@ -22,6 +22,7 @@ struct Saved {
     out: String,
     skybox_chunks: i32,
     strip_steve_blocks: bool,
+    emit_lights: bool,
     sun_pitch: f64,
     sun_yaw: f64,
     panorama: u32,
@@ -42,6 +43,7 @@ impl Default for Saved {
             out: String::new(),
             skybox_chunks: 8,
             strip_steve_blocks: true,
+            emit_lights: true,
             sun_pitch: 50.0,
             sun_yaw: 135.0,
             panorama: 1024,
@@ -339,6 +341,7 @@ impl App {
             ui.end_row();
         });
         changed |= ui.checkbox(&mut self.saved.strip_steve_blocks, "Leave out blocks the Crafter can place").changed();
+        changed |= ui.checkbox(&mut self.saved.emit_lights, "Glowing blocks emit light").changed();
 
         self.check_box();
         if !self.steve.is_empty() {
@@ -398,6 +401,7 @@ impl App {
             panorama: s.panorama,
             panorama_chunks: s.panorama_chunks,
             cull_below: s.cull_below,
+            emit_lights: s.emit_lights,
         };
         let (tx, rx) = channel();
         std::thread::spawn(move || {
