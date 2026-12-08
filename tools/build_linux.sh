@@ -23,4 +23,5 @@ fi
 sln=_vpc_/ninja/sdk_everything_release
 run /repo/source-sdk-2013/src "export VPC_NINJA_BUILD_MODE=release &&
     devtools/bin/vpc /tf /linux64 /ninja /define:SOURCESDK +everything /mksln $sln &&
-    ninja -f $sln.ninja -j\$(nproc)"
+    ninja -f $sln.ninja -j\$(nproc) &&
+    strip --strip-unneeded ../game/mod_tf/bin/linux64/client.so ../game/mod_tf/bin/linux64/server.so"  # -g makes them ~400 MB each
