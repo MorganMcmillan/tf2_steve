@@ -5,6 +5,7 @@ mod light;
 mod materials;
 mod props;
 mod render;
+mod sky;
 mod vmf;
 mod world;
 
