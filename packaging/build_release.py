@@ -45,10 +45,9 @@ EXEC = 0o755 << 16  # zip external_attr: unix mode, so unzip keeps the importer 
 
 def add(z: zipfile.ZipFile, src: Path, arcname: str, executable: bool = False) -> None:
     info = zipfile.ZipInfo.from_file(src, arcname)
-    info.compress_type, info.compress_level = zipfile.ZIP_DEFLATED, 9
     if executable:
         info.external_attr = EXEC
-    z.writestr(info, src.read_bytes())
+    z.writestr(info, src.read_bytes(), zipfile.ZIP_DEFLATED, 9)
 
 
 def tracked_files() -> list[str]:

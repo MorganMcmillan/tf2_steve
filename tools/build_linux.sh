@@ -16,7 +16,7 @@ if [[ "${1:-}" == freeze ]]; then
     image=python:3.12-bullseye
     run /repo 'pip install --user --quiet pillow numpy pyinstaller imageio-ffmpeg &&
         python -m PyInstaller --noconfirm --onedir --noconsole --name minecraft_import --paths tools --collect-all imageio_ffmpeg             --workpath /tmp/pyi --specpath /tmp/pyi --distpath /tmp/dist tools/minecraft_import.py &&
-        rm -rf dist/minecraft_import_linux && mkdir -p dist && cp -a /tmp/dist/minecraft_import dist/minecraft_import_linux'
+        rm -rf dist/minecraft_import_linux && mkdir -p dist && cp -rL /tmp/dist/minecraft_import dist/minecraft_import_linux'
     exit
 fi
 
