@@ -19,4 +19,4 @@ rfd = "0.18.0"
 glam = "0.34.3"
 
 [profile.dev]
-opt-level = 1
+opt-level = 3

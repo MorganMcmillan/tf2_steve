@@ -45,9 +45,9 @@ impl Default for Saved {
             sun_yaw: 135.0,
             panorama: 1024,
             panorama_chunks: 16,
-            camera: [0.5, 100.0, 0.5],
+            camera: [0.5, 90.0, 0.5],
             yaw: 0.0,
-            pitch: -0.3,
+            pitch: -0.7,
         }
     }
 }
@@ -66,7 +66,15 @@ impl Mesher {
         let (tx, jobs) = channel::<(i32, i32)>();
         let (done, rx) = channel::<Meshed>();
         std::thread::spawn(move || {
-            let (Ok(mut world), Ok(mut assets)) = (World::open(&world_dir), Assets::open(&jar)) else { return };
+            let world = World::open(&world_dir);
+            let assets = Assets::open(&jar);
+            if let Err(e) = &world {
+                eprintln!("mesher: {e}");
+            }
+            if let Err(e) = &assets {
+                eprintln!("mesher: {e}");
+            }
+            let (Ok(mut world), Ok(mut assets)) = (world, assets) else { return };
             let mut atlas = Atlas::default();
             let mut shapes = vec![];
             while let Ok(key) = jobs.recv() {
@@ -473,7 +481,7 @@ impl App {
         painter.text(
             rect.left_top() + egui::vec2(8.0, 8.0),
             egui::Align2::LEFT_TOP,
-            format!("{:.0} {:.0} {:.0}  ·  next click sets corner {}", cam.x, cam.y, cam.z, ["A", "B"][self.next_corner]),
+            format!("{:.0} {:.0} {:.0}  ·  next click sets corner {}  ·  {} chunks meshed", cam.x, cam.y, cam.z, ["A", "B"][self.next_corner], self.renderer.as_ref().map_or(0, |r| r.meshes.len())),
             egui::FontId::monospace(14.0),
             Color32::WHITE,
         );
