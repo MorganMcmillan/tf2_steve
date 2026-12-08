@@ -145,6 +145,14 @@ impl App {
                         name: dir.file_name().map_or("minecraft".into(), |n| n.to_string_lossy().replace(' ', "_").to_lowercase()),
                         ..Saved::default()
                     });
+                // MAP_EXPORTER_CAMERA="x,y,z,yaw,pitch" (radians) places the view, for screenshots.
+                if let Some(v) = std::env::var("MAP_EXPORTER_CAMERA").ok().map(|s| s.split(',').filter_map(|c| c.trim().parse::<f32>().ok()).collect::<Vec<_>>()) {
+                    if v.len() == 5 {
+                        self.saved.camera = [v[0], v[1], v[2]];
+                        self.saved.yaw = v[3];
+                        self.saved.pitch = v[4];
+                    }
+                }
                 self.world = Some(w);
                 self.mesher = Some(Mesher::start(dir.clone(), self.jar.clone()));
                 if let Some(r) = &mut self.renderer {

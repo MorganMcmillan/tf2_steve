@@ -30,6 +30,25 @@ fn parse3(s: &str) -> Result<[i32; 3], String> {
     v.try_into().map_err(|_| format!("{s}: expected x,y,z"))
 }
 
+/// Meshes the 9x9 chunks around spawn on one thread and prints the rate.
+fn bench_mesh(world: &std::path::Path) -> Result<(), String> {
+    let mut w = world::World::open(world).map_err(|e| e.to_string())?;
+    let mut a = assets::Assets::open(&assets::default_jar("26.3")).map_err(|e| e.to_string())?;
+    let mut atlas = render::Atlas::default();
+    let mut shapes = vec![];
+    let start = std::time::Instant::now();
+    let mut quads = 0;
+    for cz in -4..=4 {
+        for cx in -4..=4 {
+            let m = render::mesh_chunk(&mut w, &mut shapes, &mut a, &mut atlas, cx, cz, &|_, _| false);
+            quads += (m.solid.len() + m.translucent.len()) / 6;
+        }
+    }
+    let t = start.elapsed().as_secs_f64();
+    println!("81 chunks, {quads} quads in {t:.2}s = {:.1} chunks/s", 81.0 / t);
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let argv: Vec<String> = std::env::args().skip(1).collect();
     // No arguments, or just a world folder: open the window.
@@ -37,6 +56,11 @@ fn run() -> Result<(), String> {
         [] => return gui::run(None),
         [w] if !w.starts_with('-') => return gui::run(Some(PathBuf::from(w))),
         _ => {}
+    }
+    if let [flag, world] = argv.as_slice() {
+        if flag == "--bench-mesh" {
+            return bench_mesh(&PathBuf::from(world));
+        }
     }
     let mut args = argv.into_iter();
     let (mut world, mut min, mut max, mut out, mut name, mut jar) = (None, None, None, None, None, None);
