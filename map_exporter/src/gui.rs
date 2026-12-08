@@ -437,7 +437,6 @@ impl App {
             clouds: s.clouds,
             sun_manual: s.sun_manual,
             simplify_underground: s.simplify_underground,
-            simplify_water: false,
         };
         let (tx, rx) = channel();
         std::thread::spawn(move || {
