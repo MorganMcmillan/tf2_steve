@@ -51,10 +51,10 @@ pub struct Model {
 /// Translucent quads get models of their own: a model with any translucent material is drawn in the
 /// translucent pass whole, sorted by view depth without writing depth, so terrain in the same model
 /// could hide the water as the head turned.
-pub fn split(name: &str, groups: Vec<(V3, Vec<Quad>)>, translucent: &mut dyn FnMut(&str) -> bool, lighting_z: Option<f64>) -> Vec<Model> {
-    // A tile model is lit from the open air above its middle: sampled at each vertex, a corner touching a log or the
-    // ground lands inside a brush and the whole merged quad goes black.
-    let centre = |o: V3| lighting_z.map(|z| [o[0] + 16.0 * 48.0, o[1] - 16.0 * 48.0, z]);
+pub fn split(name: &str, groups: Vec<(V3, Vec<Quad>)>, translucent: &mut dyn FnMut(&str) -> bool, lighting: Option<&dyn Fn(V3) -> V3>) -> Vec<Model> {
+    // `lighting` gives a tile model's lighting origin: sampled at each vertex, a corner touching a log or the ground
+    // lands inside a brush and the whole merged quad goes black.
+    let centre = |o: V3| lighting.map(|f| f(o));
     let mut models = vec![];
     for (origin, quads) in groups {
         let (clear, solid): (Vec<Quad>, Vec<Quad>) = quads.into_iter().partition(|q| translucent(&q.mat));

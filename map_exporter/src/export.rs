@@ -550,7 +550,15 @@ fn export_once(s: &Settings, progress: &dyn Fn(&str), sky_water_brushes: usize) 
     let mut models = vec![];
     for (kind, tiles) in prop_groups {
         // Leaves sit in the playable box, so they can be lit from its open top; the skybox miniature is lit as is.
-        let lighting_z = (kind == "leaves").then_some(x_main.pt([0, max[1] as i64 * BLOCK as i64, 0])[2]);
+        // Over the middle of the tile, kept a block inside the box (a tile can stick out past its edge).
+        let (a, c) = (x_main.pt(min.map(|v| v as i64 * BLOCK as i64)), x_main.pt(max.map(|v| (v + 1) as i64 * BLOCK as i64)));
+        let top = x_main.pt([0, max[1] as i64 * BLOCK as i64, 0])[2];
+        let inside = |o: V3| {
+            let (cx, cy) = (o[0] + 16.0 * BLOCK as f64, o[1] - 16.0 * BLOCK as f64);
+            let b = BLOCK as f64;
+            [cx.clamp(a[0].min(c[0]) + b, a[0].max(c[0]) - b), cy.clamp(a[1].min(c[1]) + b, a[1].max(c[1]) - b), top]
+        };
+        let lighting_z: Option<&dyn Fn(V3) -> V3> = (kind == "leaves").then_some(&inside);
         let mut cache: BTreeMap<String, bool> = BTreeMap::new();
         let mut translucent = |m: &str| *cache.entry(m.to_string()).or_insert_with(|| mats.translucent(&mut assets, m));
         models.extend(props::split(&format!("{}_{kind}", s.name), tiles.into_values().collect(), &mut translucent, lighting_z));
