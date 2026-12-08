@@ -791,8 +791,8 @@ fn greedy_shown_limit(size: [i32; 3], cells: &[Option<Shown>], limit: i32) -> Ve
     greedy_shown_overlap(size, cells, limit, false)
 }
 
-/// As `greedy_shown_limit`; with `overlap`, boxes may also take cells earlier boxes already cover (for
-/// volumes that may overlap, such as water), which makes them bigger and fewer.
+/// As `greedy_shown_limit`; with `overlap`, boxes may also take covered cells that show no face (for
+/// volumes that may overlap, such as water and buried stone), which makes them bigger and fewer.
 fn greedy_shown_overlap(size: [i32; 3], cells: &[Option<Shown>], limit: i32, overlap: bool) -> Vec<([i32; 3], [i32; 3], Shown)> {
     let mut best: Option<Vec<_>> = None;
     for order in ALL_ORDERS {
@@ -816,7 +816,7 @@ fn greedy_shown_order(size: [i32; 3], cells: &[Option<Shown>], order: [usize; 3]
             for z in lo[2]..hi[2] {
                 for x in lo[0]..hi[0] {
                     let j = at([x, y, z]);
-                    let c = cells[j].filter(|_| overlap || !used[j])?;
+                    let c = cells[j].filter(|c| !used[j] || (overlap && c.iter().all(Option::is_none)))?;
                     for d in 0..6 {
                         if let Some(m) = c[d] {
                             match f[d] {
@@ -917,7 +917,7 @@ fn build_cubes(
             shown[i] = Some(std::array::from_fn(|d| (!opaque(add(p, DIRS[d]))).then_some(f[d])));
         }
     }
-    for (lo, hi, faces) in greedy_shown(r.grid.size, &shown) {
+    for (lo, hi, faces) in greedy_shown_overlap(r.grid.size, &shown, i32::MAX, true) {
         if faces.iter().any(Option::is_some) {
             let solid = box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&faces));
             // Only big boxes split visleaves; small ones as world brushes make VVIS take hours.
