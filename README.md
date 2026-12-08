@@ -8,6 +8,8 @@ The mod runs on a fork of the Source SDK 2013 and uses TF2's own weapons, damage
 
 Download `tf2_steve.zip` from Releases, extract it into `<Steam>/steamapps/sourcemods`, and restart Steam. You should see "Team Fortress 2 + Steve" in your Steam Library.
 
+When you first run the game, you will be prompted to extract Minecraft's assets. You'll be warned about an unrecognized executable; this is the extractor, and it will not run until you allow it. Make sure you've installed the latest version of Java Edition. The game will restart and you will be prompted to input your Minecraft username for your skin. You can click "no thanks" to keep using the default Steve skin.
+
 ## What the Crafter does
 
 The Crafter can spend metal to place blocks in the world. These can be used to block enemies or assist teammates.
