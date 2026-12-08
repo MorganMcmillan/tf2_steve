@@ -55,6 +55,8 @@ pub struct Settings {
     /// Under cover (caves, hillsides), turn andesite, diorite, granite, tuff, gravel and ores into stone (deepslate
     /// ones into deepslate): fewer, bigger brushes for the price of plainer cave walls.
     pub simplify_underground: bool,
+    /// Deep water volumes run through the lake and sea beds (fewer, bigger brushes). Last resort: it can hide bed faces.
+    pub simplify_water: bool,
 }
 
 #[derive(Default, Debug)]
@@ -347,12 +349,18 @@ const BRUSH_BUDGET: usize = 8150;
 
 pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
     let r = export_once(s, progress)?;
-    if r.brushes <= BRUSH_BUDGET || s.simplify_underground {
+    if r.brushes <= BRUSH_BUDGET || (s.simplify_underground && s.simplify_water) {
         return Ok(r);
     }
     progress(&format!("{} brushes is too many for VBSP; redoing with plain stone underground", r.brushes));
     let mut r2 = export_once(&Settings { simplify_underground: true, ..s.clone() }, progress)?;
     r2.warnings.push(format!("{} brushes at full detail; used simplify-underground ({} brushes)", r.brushes, r2.brushes));
+    if r2.brushes > BRUSH_BUDGET && !s.simplify_water {
+        progress("still too many; letting water volumes run through the sea and lake beds");
+        let n = r2.brushes;
+        r2 = export_once(&Settings { simplify_underground: true, simplify_water: true, ..s.clone() }, progress)?;
+        r2.warnings.push(format!("{n} brushes with simplify-underground; used simplify-water too ({} brushes): check the beds for missing faces", r2.brushes));
+    }
     if r2.brushes > 8192 {
         r2.warnings.push("still over VBSP's 8192 brush limit: export a smaller box".into());
     }
@@ -450,7 +458,7 @@ fn export_once(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> 
     build_cubes(&main, &x_main, &mut assets, &mut mats, &mut vmf.world, &mut detail.solids, &mut leaf_tiles);
     let mut prop_groups = vec![("leaves", leaf_tiles)];
     build_partials(&main, &x_main, &mut assets, &mut mats, &mut detail.solids);
-    build_fluids(&main, &x_main, &mut assets, &mut mats, &mut vmf);
+    build_fluids(&main, &x_main, &mut assets, &mut mats, &mut vmf, s.simplify_water);
     build_ramps(&main, &x_main, &mut detail.solids);
     let light_warning = if s.emit_lights {
         progress("Placing lights");
@@ -794,6 +802,11 @@ fn greedy_shown_limit(size: [i32; 3], cells: &[Option<Shown>], limit: i32) -> Ve
 /// As `greedy_shown_limit`; with `overlap`, boxes may also take covered cells that show no face (for
 /// volumes that may overlap, such as water and buried stone), which makes them bigger and fewer.
 fn greedy_shown_overlap(size: [i32; 3], cells: &[Option<Shown>], limit: i32, overlap: bool) -> Vec<([i32; 3], [i32; 3], Shown)> {
+    greedy_shown_extra(size, cells, limit, overlap, &[])
+}
+
+/// As `greedy_shown_overlap`; cells marked in `extra` (which show no face) need no box but boxes may run through them.
+fn greedy_shown_extra(size: [i32; 3], cells: &[Option<Shown>], limit: i32, overlap: bool, extra: &[bool]) -> Vec<([i32; 3], [i32; 3], Shown)> {
     let mut best: Option<Vec<_>> = None;
     // Also scan from the other end of x and z (mirrored grid, mirrored back): another seed order, other boxes.
     for flip in 0..4 {
@@ -823,8 +836,20 @@ fn greedy_shown_overlap(size: [i32; 3], cells: &[Option<Shown>], limit: i32, ove
             flipped = v;
             &flipped
         };
+        let mut extra_flipped = extra.to_vec();
+        if flip != 0 && !extra.is_empty() {
+            for y in 0..size[1] {
+                for z in 0..size[2] {
+                    for x in 0..size[0] {
+                        let q = mirror([x, y, z]);
+                        extra_flipped[((q[1] * size[2] + q[2]) * size[0] + q[0]) as usize] = extra[((y * size[2] + z) * size[0] + x) as usize];
+                    }
+                }
+            }
+        }
+        let extra_flipped = &extra_flipped[..];
         for order in ALL_ORDERS {
-            let mut boxes = greedy_shown_order(size, grid, order, limit, overlap);
+            let mut boxes = greedy_shown_order(size, grid, order, limit, overlap, extra_flipped);
             if best.as_ref().map_or(true, |b| boxes.len() < b.len()) {
                 for (lo, hi, f) in boxes.iter_mut() {
                     for ax in 0..3 {
@@ -842,9 +867,9 @@ fn greedy_shown_overlap(size: [i32; 3], cells: &[Option<Shown>], limit: i32, ove
 }
 
 /// `order` is the axes in the order a box grows along them (also the scan, fastest loop first).
-fn greedy_shown_order(size: [i32; 3], cells: &[Option<Shown>], order: [usize; 3], limit: i32, overlap: bool) -> Vec<([i32; 3], [i32; 3], Shown)> {
+fn greedy_shown_order(size: [i32; 3], cells: &[Option<Shown>], order: [usize; 3], limit: i32, overlap: bool, extra: &[bool]) -> Vec<([i32; 3], [i32; 3], Shown)> {
     let at = |p: [i32; 3]| ((p[1] * size[2] + p[2]) * size[0] + p[0]) as usize;
-    let mut used = vec![false; cells.len()];
+    let mut used = if extra.is_empty() { vec![false; cells.len()] } else { extra.to_vec() };
     let mut out = vec![];
     // The box's faces after adding every cell in the range, or None if one doesn't fit.
     let fits = |faces: Shown, lo: [i32; 3], hi: [i32; 3], used: &Vec<bool>| -> Option<Shown> {
@@ -1030,7 +1055,7 @@ fn build_partials(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materia
 
 /// Water as VBSP water volumes (water material on top, nodraw elsewhere); lava as a visible
 /// func_illusionary plus a trigger_hurt that kills.
-fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials, vmf: &mut Vmf) {
+fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials, vmf: &mut Vmf, simplify_water: bool) {
     let n = r.grid.cells.len();
     let pos = |i: usize| {
         let i = i as i32;
@@ -1056,7 +1081,14 @@ fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials
             })
             .collect()
     };
-    let boxes = greedy_shown(r.grid.size, &layer(true)).into_iter().chain(greedy_shown_overlap(r.grid.size, &layer(false), i32::MAX, true));
+    let mut deep = layer(false);
+    let extra: Vec<bool> = (0..n).map(|i| simplify_water && deep[i].is_none() && r.shape(pos(i)).is_some_and(|s| s.opaque)).collect();
+    for i in 0..n {
+        if extra[i] {
+            deep[i] = Some([None; 6]);
+        }
+    }
+    let boxes = greedy_shown(r.grid.size, &layer(true)).into_iter().chain(greedy_shown_extra(r.grid.size, &deep, i32::MAX, true, &extra));
     for (lo, hi, shown) in boxes {
         let faces: [FaceMat; 6] = std::array::from_fn(|d| if shown[d].is_some() { tool_face(WATER, d) } else { nodraw_face(d) });
         let mut top = cell_units(r, hi);
