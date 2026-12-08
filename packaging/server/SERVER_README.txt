@@ -36,3 +36,13 @@ block, mob and weapon sounds; everything else is unaffected.
 
 Updating: stop the server and extract the new zip over the old one (overwrite).  Your start_tf2_steve_settings.bat,
 server.cfg and mapcycle.txt are kept: the zip has only their .default copies.
+
+LINUX
+=====
+
+Use the -linux zip. Same layout and steps as above, with these differences (paths are examples; keep sdk/ and tf2/ side by side):
+
+- SteamCMD: force_install_dir ~/tf2steve/sdk / ~/tf2steve/tf2 with the same app IDs, then unzip into ~/tf2steve/sdk.
+- Step 2 (copying srcds_win64.exe) does not apply. If the dedicated server download has no 64-bit launcher
+  (srcds_run_64 or srcds_linux64), copy it from your Source SDK Base 2013 Multiplayer install; this is untested.
+- Start with ./start_tf2_steve.sh; the settings file is start_tf2_steve_settings.sh.

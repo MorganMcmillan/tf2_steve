@@ -35,7 +35,20 @@ EXCLUDE = [
 # Never touched by an update (see tf2_steve_files.txt): the player's own and imported files.
 KEEP = ["*.log", "*.dmp", "*.tmp", "*.cache", "custom/*", "minecraft_import/*", "minecraft_skins/*", "cfg/config.cfg",
         "cfg/user.scr"]
-DLLS = ["client.dll", "server.dll"]
+# Per platform: where the built binaries are, what the importer exe is called, and the server start-script extension.
+PLATFORMS = {
+    "windows": {"bin": "x64", "ext": "dll", "importer": "minecraft_import.exe", "script": ".bat"},
+    "linux": {"bin": "linux64", "ext": "so", "importer": "minecraft_import", "script": ".sh"},
+}
+EXEC = 0o755 << 16  # zip external_attr: unix mode, so unzip keeps the importer and start scripts executable
+
+
+def add(z: zipfile.ZipFile, src: Path, arcname: str, executable: bool = False) -> None:
+    info = zipfile.ZipInfo.from_file(src, arcname)
+    info.compress_type, info.compress_level = zipfile.ZIP_DEFLATED, 9
+    if executable:
+        info.external_attr = EXEC
+    z.writestr(info, src.read_bytes())
 
 
 def tracked_files() -> list[str]:
@@ -50,7 +63,11 @@ def main() -> int:
     ap.add_argument("--version", required=True)
     ap.add_argument("--importer", required=True, type=Path, help="folder with the frozen minecraft_import.exe")
     ap.add_argument("--out", type=Path, default=ROOT / "dist")
+    ap.add_argument("--platform", choices=PLATFORMS, default="windows")
     args = ap.parse_args()
+    plat = PLATFORMS[args.platform]
+    binrel = f"bin/{plat['bin']}"
+    dlls = [f"client.{plat['ext']}", f"server.{plat['ext']}"]
 
     stage = args.out / "stage" / NAME
     shutil.rmtree(args.out / "stage", ignore_errors=True)
@@ -61,14 +78,14 @@ def main() -> int:
         dst = stage / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(MOD / rel, dst)
-    for dll in DLLS:  # build outputs are gitignored, so they are added by name
-        src = MOD / "bin" / "x64" / dll
+    for dll in dlls:  # build outputs are gitignored, so they are added by name
+        src = MOD / binrel / dll
         if not src.is_file():
-            sys.exit(f"missing {src}: run tools/build_client.ps1 and tools/build_server.ps1 first")
-        (stage / "bin" / "x64").mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, stage / "bin" / "x64" / dll)
-    if not (args.importer / "minecraft_import.exe").is_file():
-        sys.exit(f"missing {args.importer / 'minecraft_import.exe'}")
+            sys.exit(f"missing {src}: run tools/build_client.ps1 and tools/build_server.ps1 (or tools/build_linux.sh) first")
+        (stage / binrel).mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, stage / binrel / dll)
+    if not (args.importer / plat["importer"]).is_file():
+        sys.exit(f"missing {args.importer / plat['importer']}")
     shutil.copytree(args.importer, stage / "bin" / "minecraft_import")
     shutil.copy2(ROOT / "packaging" / "UPDATING.txt", stage / "UPDATING.txt")
 
@@ -89,11 +106,13 @@ def main() -> int:
             lines.append(f"file {zlib.crc32(p.read_bytes()) & 0xFFFFFFFF:08x} {p.stat().st_size} {rel}")
     (stage / f"{NAME}_files.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    zpath = args.out / f"{NAME}-v{args.version}.zip"
+    zpath = args.out / f"{NAME}-v{args.version}-{args.platform}.zip"
+    exec_rel = f"bin/minecraft_import/{plat['importer']}"
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for p in sorted(stage.rglob("*")):
             if p.is_file():
-                z.write(p, f"{NAME}/{p.relative_to(stage).as_posix()}")
+                rel = p.relative_to(stage).as_posix()
+                add(z, p, f"{NAME}/{rel}", rel == exec_rel)
     print(f"{zpath}: {len(lines) - 2 - len(KEEP)} files, {zpath.stat().st_size / 1e6:.1f} MB")
 
     # The dedicated server: a SteamCMD server has no Steam client, so |appid_N| in gameinfo.txt can't resolve. It finds
@@ -102,16 +121,20 @@ def main() -> int:
     gameinfo = gameinfo.replace("|appid_440|tf", "|gameinfo_path|../../tf2/tf").replace("|appid_243750|", "|all_source_engine_paths|")
     # Where each packaging/server file goes: the start scripts and README beside srcds, the cfgs in the mod.
     in_mod = {"server.cfg.default": "cfg/server.cfg.default", "mapcycle.txt.default": "cfg/mapcycle.txt.default"}
-    spath = args.out / f"{NAME}_server-v{args.version}.zip"
+    spath = args.out / f"{NAME}_server-v{args.version}-{args.platform}.zip"
     with zipfile.ZipFile(spath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for rel in files:
             if rel != "gameinfo.txt":
                 z.write(stage / rel, f"{NAME}/{rel}")
         z.writestr(f"{NAME}/gameinfo.txt", gameinfo)
-        z.write(stage / "bin" / "x64" / "server.dll", f"{NAME}/bin/x64/server.dll")
+        z.write(stage / binrel / dlls[1], f"{NAME}/{binrel}/{dlls[1]}")
         z.writestr(f"{NAME}/{NAME}_server_version.txt", args.version + chr(10))
         for f in sorted((ROOT / "packaging" / "server").iterdir()):
-            z.write(f, in_mod[f.name].join([f"{NAME}/", ""]) if f.name in in_mod else f.name)
+            # the start script and its settings default are per platform; the rest is shared
+            other = ".sh" if plat["script"] == ".bat" else ".bat"
+            if f.name.startswith("start_") and (f.name.endswith(other) or f.name.endswith(other + ".default")):
+                continue
+            add(z, f, in_mod[f.name].join([f"{NAME}/", ""]) if f.name in in_mod else f.name, f.suffix == ".sh")
     print(f"{spath}: {spath.stat().st_size / 1e6:.1f} MB")
     return 0
 
