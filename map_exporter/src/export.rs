@@ -490,7 +490,7 @@ fn render_panorama(s: &Settings, world: &mut World, assets: &mut Assets, (min, m
     use crate::render::{self, Atlas, Renderer};
     let (device, queue) = render::headless()?;
     let mut renderer = Renderer::new(&device);
-    let mut atlas = Atlas::default();
+    let atlas = std::sync::Mutex::new(Atlas::default());
     let mut shapes = vec![];
     let far = near + s.panorama_chunks * 16;
     let inside = |x: i32, z: i32, r: i32| x >= min[0] - r && x <= max[0] + r && z >= min[2] - r && z <= max[2] + r;
@@ -502,8 +502,8 @@ fn render_panorama(s: &Settings, world: &mut World, assets: &mut Assets, (min, m
             if skip(cx * 16, cz * 16) && skip(cx * 16 + 15, cz * 16 + 15) {
                 continue;
             }
-            let mesh = render::mesh_chunk(world, &mut shapes, assets, &mut atlas, cx, cz, &skip);
-            renderer.upload(&device, &queue, &mut atlas.pending, (cx, cz), &mesh);
+            let mesh = render::mesh_chunk(world, &mut shapes, assets, &atlas, cx, cz, -64, &skip);
+            renderer.upload(&device, &queue, &mut atlas.lock().unwrap().pending, (cx, cz), &mesh);
         }
         world.forget_rows_before(cz - 1);
     }

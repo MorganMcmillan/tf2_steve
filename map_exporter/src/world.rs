@@ -11,6 +11,13 @@ pub type StateId = u16;
 /// Air, cave_air and void_air all map here.
 pub const AIR: StateId = 0;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SectionInfo {
+    Air,
+    Uniform(StateId),
+    Mixed,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BlockState {
     /// Without the "minecraft:" namespace.
@@ -82,9 +89,32 @@ impl World {
         self.chunks.retain(|k, _| k.1 >= cz);
     }
 
+    /// What a 16-block-tall section holds, so callers can skip air and walk only the surface of solid rock.
+    pub fn section_info(&mut self, cx: i32, sy: i32, cz: i32) -> SectionInfo {
+        self.ensure_chunk((cx, cz));
+        match self.chunks.get(&(cx, cz)) {
+            Some(Some(chunk)) => match chunk.sections.get(&sy) {
+                None | Some(Section::Uniform(AIR)) => SectionInfo::Air,
+                Some(Section::Uniform(id)) => SectionInfo::Uniform(*id),
+                Some(Section::Packed(_)) => SectionInfo::Mixed,
+            },
+            _ => SectionInfo::Air,
+        }
+    }
+
     /// The block at (x, y, z), loading its chunk if needed. Missing chunks read as air.
     pub fn get(&mut self, x: i32, y: i32, z: i32) -> StateId {
         let key = (x >> 4, z >> 4);
+        self.ensure_chunk(key);
+        let Some(Some(chunk)) = self.chunks.get(&key) else { return AIR };
+        match chunk.sections.get(&(y >> 4)) {
+            None => AIR,
+            Some(Section::Uniform(id)) => *id,
+            Some(Section::Packed(ids)) => ids[(((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize],
+        }
+    }
+
+    fn ensure_chunk(&mut self, key: (i32, i32)) {
         if !self.chunks.contains_key(&key) {
             let chunk = match self.load_chunk(key.0, key.1) {
                 Ok(c) => c,
@@ -94,12 +124,6 @@ impl World {
                 }
             };
             self.chunks.insert(key, chunk);
-        }
-        let Some(Some(chunk)) = self.chunks.get(&key) else { return AIR };
-        match chunk.sections.get(&(y >> 4)) {
-            None => AIR,
-            Some(Section::Uniform(id)) => *id,
-            Some(Section::Packed(ids)) => ids[(((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize],
         }
     }
 

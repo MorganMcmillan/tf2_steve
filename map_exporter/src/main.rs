@@ -34,13 +34,13 @@ fn parse3(s: &str) -> Result<[i32; 3], String> {
 fn bench_mesh(world: &std::path::Path) -> Result<(), String> {
     let mut w = world::World::open(world).map_err(|e| e.to_string())?;
     let mut a = assets::Assets::open(&assets::default_jar("26.3")).map_err(|e| e.to_string())?;
-    let mut atlas = render::Atlas::default();
+    let atlas = std::sync::Mutex::new(render::Atlas::default());
     let mut shapes = vec![];
     let start = std::time::Instant::now();
     let mut quads = 0;
     for cz in -4..=4 {
         for cx in -4..=4 {
-            let m = render::mesh_chunk(&mut w, &mut shapes, &mut a, &mut atlas, cx, cz, &|_, _| false);
+            let m = render::mesh_chunk(&mut w, &mut shapes, &mut a, &atlas, cx, cz, -64, &|_, _| false);
             quads += (m.solid.len() + m.translucent.len()) / 6;
         }
     }

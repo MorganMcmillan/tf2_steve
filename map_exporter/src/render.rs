@@ -3,12 +3,13 @@
 
 use crate::assets::{Assets, Kind, Layer, Shape, BLOCK, DEFAULT_UV, DIRS, UP};
 use crate::materials::{self, composite};
-use crate::world::{StateId, World};
+use crate::world::{SectionInfo, StateId, World};
 use bytemuck::{Pod, Zeroable};
 use eframe::wgpu;
 use glam::{Mat4, Vec3};
 use image::RgbaImage;
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 const TILE: u32 = 16;
 const ATLAS: u32 = 2048;
@@ -64,28 +65,41 @@ impl Atlas {
 /// when rendering the panorama).
 pub fn mesh_chunk(
     world: &mut World,
-    shapes: &mut Vec<Shape>,
+    shapes: &mut Vec<Arc<Shape>>,
     assets: &mut Assets,
-    atlas: &mut Atlas,
+    atlas: &Mutex<Atlas>,
     cx: i32,
     cz: i32,
+    min_y: i32,
     skip: &dyn Fn(i32, i32) -> bool,
 ) -> MeshData {
     let mut out = MeshData::default();
     let water = [Layer { tex: "block/water_still".into(), tint: Some([0x3F, 0x76, 0xE4]) }];
     let lava = [Layer { tex: "block/lava_still".into(), tint: None }];
+    // Per section: air is skipped, and solid rock only has faces on its outer layer.
+    let sections: Vec<(i32, SectionInfo)> = (-4..20).filter(|sy| sy * 16 + 15 >= min_y).map(|sy| (sy, world.section_info(cx, sy, cz))).collect();
     for x in cx * 16..cx * 16 + 16 {
         for z in cz * 16..cz * 16 + 16 {
             if skip(x, z) {
                 continue;
             }
-            for y in -64..320 {
-                let id = world.get(x, y, z);
-                if id == 0 {
-                    continue;
-                }
-                let sh = shape(world, shapes, assets, id);
-                let neighbour = |world: &mut World, shapes: &mut Vec<Shape>, assets: &mut Assets, d: usize| {
+            for &(sy, info) in &sections {
+                let solid_rock = match info {
+                    SectionInfo::Air => continue,
+                    SectionInfo::Uniform(id) => shape(world, shapes, assets, id).opaque,
+                    SectionInfo::Mixed => false,
+                };
+                let edge_column = x & 15 == 0 || x & 15 == 15 || z & 15 == 0 || z & 15 == 15;
+                for y in (sy * 16).max(min_y)..sy * 16 + 16 {
+                    if solid_rock && !edge_column && y & 15 != 0 && y & 15 != 15 {
+                        continue;
+                    }
+                    let id = world.get(x, y, z);
+                    if id == 0 {
+                        continue;
+                    }
+                    let sh = shape(world, shapes, assets, id);
+                let neighbour = |world: &mut World, shapes: &mut Vec<Arc<Shape>>, assets: &mut Assets, d: usize| {
                     let n = world.get(x + DIRS[d][0], y + DIRS[d][1], z + DIRS[d][2]);
                     let s = shape(world, shapes, assets, n);
                     (s.opaque, s.kind, s.waterlogged)
@@ -97,7 +111,7 @@ pub fn mesh_chunk(
                         if f.cull.is_some_and(|c| neighbour(world, shapes, assets, c).0) {
                             continue;
                         }
-                        let (tile, translucent) = atlas.tile(assets, &f.layers);
+                        let (tile, translucent) = atlas.lock().unwrap().tile(assets, &f.layers);
                         let dst = if translucent { &mut out.translucent } else { &mut out.solid };
                         face(dst, base, e.from, e.to, d, f.u, f.v, tile);
                     }
@@ -113,11 +127,12 @@ pub fn mesh_chunk(
                     let (above_opaque, above_kind, above_wet) = neighbour(world, shapes, assets, UP);
                     let same = above_kind == kind || (kind == Kind::Water && above_wet);
                     if !same && !above_opaque {
-                        let (tile, translucent) = atlas.tile(assets, layers);
+                        let (tile, translucent) = atlas.lock().unwrap().tile(assets, layers);
                         let dst = if translucent { &mut out.translucent } else { &mut out.solid };
                         let top = BLOCK * 14 / 16; // a still fluid's surface sits at 14/16
                         face(dst, base, [0, 0, 0], [BLOCK, top, BLOCK], UP, DEFAULT_UV[UP].0, DEFAULT_UV[UP].1, tile);
                     }
+                }
                 }
             }
         }
@@ -125,10 +140,10 @@ pub fn mesh_chunk(
     out
 }
 
-fn shape<'a>(world: &World, shapes: &'a mut Vec<Shape>, assets: &mut Assets, id: StateId) -> Shape {
+fn shape(world: &World, shapes: &mut Vec<Arc<Shape>>, assets: &mut Assets, id: StateId) -> Arc<Shape> {
     while shapes.len() <= id as usize {
         let st = &world.states[shapes.len()];
-        shapes.push(assets.shape(st));
+        shapes.push(Arc::new(assets.shape(st)));
     }
     shapes[id as usize].clone()
 }

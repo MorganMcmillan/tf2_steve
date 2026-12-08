@@ -75,11 +75,11 @@ impl Mesher {
                 eprintln!("mesher: {e}");
             }
             let (Ok(mut world), Ok(mut assets)) = (world, assets) else { return };
-            let mut atlas = Atlas::default();
+            let atlas = std::sync::Mutex::new(Atlas::default());
             let mut shapes = vec![];
             while let Ok(key) = jobs.recv() {
-                let mesh = render::mesh_chunk(&mut world, &mut shapes, &mut assets, &mut atlas, key.0, key.1, &|_, _| false);
-                if done.send((key, mesh, std::mem::take(&mut atlas.pending))).is_err() {
+                let mesh = render::mesh_chunk(&mut world, &mut shapes, &mut assets, &atlas, key.0, key.1, -64, &|_, _| false);
+                if done.send((key, mesh, std::mem::take(&mut atlas.lock().unwrap().pending))).is_err() {
                     return;
                 }
             }
