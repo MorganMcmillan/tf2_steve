@@ -944,7 +944,13 @@ fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials
         let has_water = (lo[1]..hi[1]).any(|y| (lo[2]..hi[2]).any(|z| (lo[0]..hi[0]).any(|x| r.water([x, y, z]))));
         if has_water {
             let faces: [FaceMat; 6] = std::array::from_fn(|d| if shown[d].is_some() { tool_face(WATER, d) } else { nodraw_face(d) });
-            vmf.world.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &faces));
+            let mut top = cell_units(r, hi);
+            // A source block's surface is 8/9 of a block high; sinking the water by that much also keeps it
+            // from z-fighting with the tops of the blocks around it.
+            if shown[UP].is_some() {
+                top[1] -= BLOCK as i64 / 9;
+            }
+            vmf.world.push(box_solid(x, cell_units(r, lo), top, &faces));
         }
     }
 
