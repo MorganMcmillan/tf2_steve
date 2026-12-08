@@ -907,7 +907,8 @@ fn build_partials(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materia
                 continue; // flat quads (rails, vines) have no volume
             }
             let faces: [FaceMat; 6] = std::array::from_fn(|d| match &e.faces[d] {
-                Some(f) if !f.cull.is_some_and(|c| r.shape(add(p, DIRS[c])).map_or(true, |n| n.opaque)) => {
+                // A full neighbour (glass and leaves too) draws its own face on this plane; ours would z-fight with it.
+                Some(f) if !f.cull.is_some_and(|c| r.shape(add(p, DIRS[c])).map_or(true, |n| n.full)) => {
                     let (mat, width) = mats.face(assets, &f.layers, shader);
                     FaceMat { mat, u: f.u, v: f.v, width }
                 }
@@ -928,8 +929,8 @@ fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials
         let i = i as i32;
         [i % r.grid.size[0], i / (r.grid.size[0] * r.grid.size[2]), (i / r.grid.size[0]) % r.grid.size[2]]
     };
-    // Water boxes may run through solid cubes (solid wins in VBSP), which keeps them few.
-    // Shown face id 0 marks a water surface.
+    // Water boxes cover water cells only: a volume running through the riverbed (func_detail cubes) hid the
+    // bed's faces in game. Shown face id 0 marks a water surface.
     let water: Vec<Option<Shown>> = (0..n)
         .map(|i| {
             let p = pos(i);
@@ -940,22 +941,19 @@ fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials
                 f[UP] = surface.then_some(0);
                 Some(f)
             } else {
-                r.shape(p).is_some_and(|s| s.opaque).then_some([None; 6])
+                None
             }
         })
         .collect();
     for (lo, hi, shown) in greedy_shown(r.grid.size, &water) {
-        let has_water = (lo[1]..hi[1]).any(|y| (lo[2]..hi[2]).any(|z| (lo[0]..hi[0]).any(|x| r.water([x, y, z]))));
-        if has_water {
-            let faces: [FaceMat; 6] = std::array::from_fn(|d| if shown[d].is_some() { tool_face(WATER, d) } else { nodraw_face(d) });
-            let mut top = cell_units(r, hi);
-            // A source block's surface is 8/9 of a block high; sinking the water by that much also keeps it
-            // from z-fighting with the tops of the blocks around it.
-            if shown[UP].is_some() {
-                top[1] -= BLOCK as i64 / 9;
-            }
-            vmf.world.push(box_solid(x, cell_units(r, lo), top, &faces));
+        let faces: [FaceMat; 6] = std::array::from_fn(|d| if shown[d].is_some() { tool_face(WATER, d) } else { nodraw_face(d) });
+        let mut top = cell_units(r, hi);
+        // A source block's surface is 8/9 of a block high; sinking the water by that much also keeps it
+        // from z-fighting with the tops of the blocks around it.
+        if shown[UP].is_some() {
+            top[1] -= BLOCK as i64 / 9;
         }
+        vmf.world.push(box_solid(x, cell_units(r, lo), top, &faces));
     }
 
     let lava: Vec<u32> = (0..n).map(|i| r.lava(pos(i)) as u32).collect();
