@@ -16,7 +16,6 @@ pub const BLOCK: i32 = 48;
 /// Minecraft's Direction order.
 pub const DIRS: [[i32; 3]; 6] = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 pub const DIR_NAMES: [&str; 6] = ["down", "up", "north", "south", "west", "east"];
-pub const DOWN: usize = 0;
 pub const UP: usize = 1;
 
 pub fn dir_index(v: [i32; 3]) -> usize {
@@ -24,7 +23,7 @@ pub fn dir_index(v: [i32; 3]) -> usize {
 }
 
 /// Texture axes per face in model space, from FaceBakery.defaultFaceUV: u and v grow along these.
-const DEFAULT_UV: [([i32; 3], [i32; 3]); 6] = [
+pub const DEFAULT_UV: [([i32; 3], [i32; 3]); 6] = [
     ([1, 0, 0], [0, 0, -1]),  // down
     ([1, 0, 0], [0, 0, 1]),   // up
     ([-1, 0, 0], [0, -1, 0]), // north

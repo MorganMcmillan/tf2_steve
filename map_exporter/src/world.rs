@@ -56,11 +56,7 @@ impl World {
         Ok(World { region_dir, states: vec![air.clone()], state_ids: HashMap::from([(air, AIR)]), chunks: HashMap::new() })
     }
 
-    pub fn state(&self, id: StateId) -> &BlockState {
-        &self.states[id as usize]
-    }
-
-    fn intern(&mut self, name: &str, props: BTreeMap<String, String>) -> StateId {
+    pub fn intern(&mut self, name: &str, props: BTreeMap<String, String>) -> StateId {
         let name = name.strip_prefix("minecraft:").unwrap_or(name);
         if matches!(name, "air" | "cave_air" | "void_air") {
             return AIR;
@@ -94,12 +90,6 @@ impl World {
             Some(Section::Uniform(id)) => *id,
             Some(Section::Packed(ids)) => ids[(((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize],
         }
-    }
-
-    /// Whether the chunk holding block (x, z) exists and is fully generated.
-    pub fn has_chunk(&mut self, cx: i32, cz: i32) -> bool {
-        self.get(cx * 16, 0, cz * 16);
-        matches!(self.chunks.get(&(cx, cz)), Some(Some(_)))
     }
 
     fn load_chunk(&mut self, cx: i32, cz: i32) -> io::Result<Option<Chunk>> {

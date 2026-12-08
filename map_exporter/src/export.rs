@@ -1,0 +1,781 @@
+//! Builds the VMF: the playable box as brushes on the Crafter's grid, a 1/16 3D skybox of the
+//! terrain around it, water, lava and stair/slab ramps.
+
+use crate::assets::{Assets, Kind, Layer, Shape, BLOCK, DEFAULT_UV, DIRS, UP};
+use crate::materials::{Materials, Shader, NODRAW, PLAYERCLIP, SKYBOX, TRIGGER, WATER};
+use crate::vmf::{Entity, Side, Solid, Vmf, V3};
+use crate::world::{BlockState, StateId, World, AIR};
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+
+/// MAX_COORD_INTEGER in worldsize.h.
+const MAX_COORD: i64 = 16384;
+/// bspfile.h limits.
+const MAX_BRUSHES: usize = 8192;
+const MAX_BRUSHSIDES: usize = 65536;
+const MAX_TEXDATA: usize = 2048;
+/// The 3D skybox's scale (sky_camera "scale").
+const SKY_SCALE: i64 = 16;
+
+#[derive(Clone, Debug)]
+pub struct Settings {
+    pub world: PathBuf,
+    pub jar: PathBuf,
+    /// Mod or game folder: the VMF goes in mapsrc/, materials in materials/.
+    pub out: PathBuf,
+    pub name: String,
+    /// Playable box corners, Minecraft block coordinates, inclusive, any order.
+    pub a: [i32; 3],
+    pub b: [i32; 3],
+    /// Chunks of terrain around the box in the 3D skybox; 0 for none.
+    pub skybox_chunks: i32,
+    pub strip_steve_blocks: bool,
+    /// light_environment: degrees below the horizon and compass yaw.
+    pub sun_pitch: f64,
+    pub sun_yaw: f64,
+    /// 2D skybox name for worldspawn (the panorama's, once rendered).
+    pub skyname: String,
+}
+
+#[derive(Default, Debug)]
+pub struct Report {
+    /// Blocks the Crafter can place, by type, with their positions.
+    pub steve_blocks: BTreeMap<&'static str, Vec<[i32; 3]>>,
+    pub brushes: usize,
+    pub sides: usize,
+    pub materials: usize,
+    pub warnings: Vec<String>,
+    pub vmf_path: PathBuf,
+}
+
+/// The blocks steve_core's BlockType can place (wool, TNT, rail, ladder) plus fire from flint and steel.
+pub fn steve_block(name: &str) -> Option<&'static str> {
+    if name.ends_with("_wool") {
+        return Some("wool");
+    }
+    match name {
+        "tnt" => Some("tnt"),
+        "rail" => Some("rail"),
+        "ladder" => Some("ladder"),
+        "fire" => Some("fire"),
+        _ => None,
+    }
+}
+
+/// A box of block states loaded from the world.
+struct Grid {
+    min: [i32; 3],
+    size: [i32; 3],
+    cells: Vec<StateId>,
+}
+
+impl Grid {
+    fn load(world: &mut World, min: [i32; 3], max: [i32; 3]) -> Grid {
+        let size = [0, 1, 2].map(|i| max[i] - min[i] + 1);
+        let mut cells = Vec::with_capacity((size[0] * size[1] * size[2]) as usize);
+        for y in min[1]..=max[1] {
+            for z in min[2]..=max[2] {
+                for x in min[0]..=max[0] {
+                    cells.push(world.get(x, y, z));
+                }
+            }
+        }
+        Grid { min, size, cells }
+    }
+
+    /// Index of a position relative to `min`.
+    fn idx(&self, p: [i32; 3]) -> Option<usize> {
+        if (0..3).all(|i| p[i] >= 0 && p[i] < self.size[i]) {
+            Some(((p[1] * self.size[2] + p[2]) * self.size[0] + p[0]) as usize)
+        } else {
+            None
+        }
+    }
+
+    fn get(&self, p: [i32; 3]) -> Option<StateId> {
+        self.idx(p).map(|i| self.cells[i])
+    }
+}
+
+fn add(p: [i32; 3], d: [i32; 3]) -> [i32; 3] {
+    [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
+}
+
+/// Minecraft block-unit space (48 per block, i64) to Source: (x, -z, y), shifted by whole blocks, scaled.
+#[derive(Clone, Copy)]
+struct Xform {
+    origin: [i64; 3],
+    div: f64,
+    add: V3,
+}
+
+impl Xform {
+    fn pt(&self, p: [i64; 3]) -> V3 {
+        let d = [0, 1, 2].map(|i| (p[i] - self.origin[i]) as f64 / self.div);
+        [d[0] + self.add[0], -d[2] + self.add[1], d[1] + self.add[2]]
+    }
+}
+
+fn axis(v: [i32; 3]) -> V3 {
+    [v[0] as f64, -(v[2] as f64), v[1] as f64]
+}
+
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+struct FaceMat {
+    mat: String,
+    u: [i32; 3],
+    v: [i32; 3],
+    width: u32,
+}
+
+fn nodraw_face(d: usize) -> FaceMat {
+    tool_face(NODRAW, d)
+}
+
+fn tool_face(mat: &str, d: usize) -> FaceMat {
+    FaceMat { mat: mat.into(), u: DEFAULT_UV[d].0, v: DEFAULT_UV[d].1, width: 16 }
+}
+
+fn side(x: &Xform, pts: [[i64; 3]; 3], f: &FaceMat) -> Side {
+    Side {
+        pts: pts.map(|p| x.pt(p)),
+        material: f.mat.clone(),
+        u: axis(f.u),
+        v: axis(f.v),
+        scale: BLOCK as f64 / x.div / f.width as f64,
+    }
+}
+
+/// Axis-aligned box in block units; faces in Direction order.
+fn box_solid(x: &Xform, min: [i64; 3], max: [i64; 3], faces: &[FaceMat; 6]) -> Solid {
+    let mut sides = Vec::with_capacity(6);
+    for (d, f) in faces.iter().enumerate() {
+        let a = DIRS[d].iter().position(|c| *c != 0).unwrap();
+        let fixed = if DIRS[d][a] > 0 { max[a] } else { min[a] };
+        let (b, c) = ((a + 1) % 3, (a + 2) % 3);
+        let mk = |bv: i64, cv: i64| {
+            let mut p = [0i64; 3];
+            p[a] = fixed;
+            p[b] = bv;
+            p[c] = cv;
+            p
+        };
+        sides.push(side(x, [mk(min[b], min[c]), mk(max[b], min[c]), mk(min[b], max[c])], f));
+    }
+    let (a, b) = (x.pt(min), x.pt(max));
+    Solid::new(sides, [0, 1, 2].map(|i| (a[i] + b[i]) / 2.0))
+}
+
+/// Playerclip wedge filling `min..max`, rising from the bottom to the top toward horizontal direction `dir`.
+fn wedge_solid(x: &Xform, min: [i64; 3], max: [i64; 3], dir: usize) -> Solid {
+    let a = if DIRS[dir][0] != 0 { 0 } else { 2 };
+    let b = 2 - a;
+    let (high, low) = if DIRS[dir][a] > 0 { (max[a], min[a]) } else { (min[a], max[a]) };
+    let mk = |av: i64, bv: i64, y: i64| {
+        let mut p = [0i64; 3];
+        p[a] = av;
+        p[b] = bv;
+        p[1] = y;
+        p
+    };
+    let (lo, hi) = (min[1], max[1]);
+    let bl0 = mk(low, min[b], lo);
+    let bl1 = mk(low, max[b], lo);
+    let bh0 = mk(high, min[b], lo);
+    let bh1 = mk(high, max[b], lo);
+    let th0 = mk(high, min[b], hi);
+    let th1 = mk(high, max[b], hi);
+    let unit = |i: usize| {
+        let mut v = [0; 3];
+        v[i] = 1;
+        v
+    };
+    let face = |u: [i32; 3], v: [i32; 3]| FaceMat { mat: PLAYERCLIP.into(), u, v, width: 16 };
+    let down = [0, -1, 0];
+    let sides = vec![
+        side(x, [bl0, bl1, bh0], &face(unit(a), unit(b))),
+        side(x, [bh0, bh1, th0], &face(unit(b), down)),
+        side(x, [bl0, bl1, th0], &face(unit(b), down)),
+        side(x, [bl0, bh0, th0], &face(unit(a), down)),
+        side(x, [bl1, bh1, th1], &face(unit(a), down)),
+    ];
+    let pts = [bl0, bl1, bh0, bh1, th0, th1].map(|p| x.pt(p));
+    let inside = [0, 1, 2].map(|i| pts.iter().map(|p| p[i]).sum::<f64>() / 6.0);
+    Solid::new(sides, inside)
+}
+
+/// Greedy box merge over a key grid (0 = empty): grows along x, then z, then y.
+/// Returns (min, max exclusive, key) in grid coordinates.
+fn greedy(size: [i32; 3], key: &[u32]) -> Vec<([i32; 3], [i32; 3], u32)> {
+    let at = |x: i32, y: i32, z: i32| ((y * size[2] + z) * size[0] + x) as usize;
+    let mut used = vec![false; key.len()];
+    let mut out = vec![];
+    for y in 0..size[1] {
+        for z in 0..size[2] {
+            for x in 0..size[0] {
+                let k = key[at(x, y, z)];
+                if k == 0 || used[at(x, y, z)] {
+                    continue;
+                }
+                let free = |x: i32, y: i32, z: i32, used: &Vec<bool>| key[at(x, y, z)] == k && !used[at(x, y, z)];
+                let mut x1 = x + 1;
+                while x1 < size[0] && free(x1, y, z, &used) {
+                    x1 += 1;
+                }
+                let mut z1 = z + 1;
+                while z1 < size[2] && (x..x1).all(|xx| free(xx, y, z1, &used)) {
+                    z1 += 1;
+                }
+                let mut y1 = y + 1;
+                while y1 < size[1] && (z..z1).all(|zz| (x..x1).all(|xx| free(xx, y1, zz, &used))) {
+                    y1 += 1;
+                }
+                for yy in y..y1 {
+                    for zz in z..z1 {
+                        for xx in x..x1 {
+                            used[at(xx, yy, zz)] = true;
+                        }
+                    }
+                }
+                out.push(([x, y, z], [x1, y1, z1], k));
+            }
+        }
+    }
+    out
+}
+
+/// Cells on the `d` face of a merged box (grid coordinates).
+fn face_cells(min: [i32; 3], max: [i32; 3], d: usize) -> impl Iterator<Item = [i32; 3]> {
+    let a = DIRS[d].iter().position(|c| *c != 0).unwrap();
+    let fixed = if DIRS[d][a] > 0 { max[a] - 1 } else { min[a] };
+    let (mut lo, mut hi) = (min, max);
+    lo[a] = fixed;
+    hi[a] = fixed + 1;
+    (lo[1]..hi[1]).flat_map(move |y| (lo[2]..hi[2]).flat_map(move |z| (lo[0]..hi[0]).map(move |x| [x, y, z])))
+}
+
+/// Grid of Minecraft cells with their shapes, plus key interning for the greedy merge.
+struct Region<'a> {
+    grid: Grid,
+    shapes: &'a [Shape],
+    states: &'a [BlockState],
+}
+
+impl Region<'_> {
+    fn shape(&self, p: [i32; 3]) -> Option<&Shape> {
+        self.grid.get(p).map(|id| &self.shapes[id as usize])
+    }
+    fn state(&self, p: [i32; 3]) -> Option<&BlockState> {
+        self.grid.get(p).map(|id| &self.states[id as usize])
+    }
+    fn water(&self, p: [i32; 3]) -> bool {
+        self.shape(p).is_some_and(|s| s.kind == Kind::Water || s.waterlogged)
+    }
+    fn lava(&self, p: [i32; 3]) -> bool {
+        self.shape(p).is_some_and(|s| s.kind == Kind::Lava)
+    }
+    /// Shapes in Minecraft collide where they have elements; plants were dropped with their rotated elements.
+    fn air_like(&self, p: [i32; 3]) -> bool {
+        self.shape(p).is_some_and(|s| s.elems.is_empty())
+    }
+    fn bottom_slab(&self, p: [i32; 3]) -> bool {
+        self.state(p).is_some_and(|s| s.name.ends_with("_slab") && s.prop("type") == Some("bottom"))
+    }
+    /// Collision reaching the top of the cell, so its top is a floor.
+    fn top_solid(&self, p: [i32; 3]) -> bool {
+        let (Some(sh), Some(st)) = (self.shape(p), self.state(p)) else { return false };
+        sh.full
+            || (st.name.ends_with("_slab") && matches!(st.prop("type"), Some("top" | "double")))
+            || (st.name.ends_with("_stairs") && st.prop("half") == Some("top"))
+    }
+}
+
+pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
+    let min = [0, 1, 2].map(|i| s.a[i].min(s.b[i]));
+    let max = [0, 1, 2].map(|i| s.a[i].max(s.b[i]));
+    let mut report = Report::default();
+
+    // Whole-block origin at the box's centre so cell (x, y, z) lands on the Crafter's grid.
+    let o = [0, 1, 2].map(|i| (min[i] + max[i] + 1).div_euclid(2));
+    let origin = o.map(|c| c as i64 * BLOCK as i64);
+    for i in 0..3 {
+        let lo = (min[i] - 1 - o[i]) as i64 * BLOCK as i64;
+        let hi = (max[i] + 2 - o[i]) as i64 * BLOCK as i64;
+        if lo < -MAX_COORD || hi > MAX_COORD {
+            return Err(format!(
+                "the playable box is too big: {} blocks along {}; Source maps are at most {} blocks across",
+                max[i] - min[i] + 1,
+                ["x", "y", "z"][i],
+                2 * MAX_COORD / BLOCK as i64 - 2
+            ));
+        }
+    }
+
+    progress("Reading the world");
+    let mut world = World::open(&s.world).map_err(|e| e.to_string())?;
+    let mut assets = Assets::open(&s.jar)?;
+    let mut main = Grid::load(&mut world, min, max);
+
+    let water_id = world.intern("water", BTreeMap::from([("level".to_string(), "0".to_string())]));
+    for (i, id) in main.cells.iter_mut().enumerate() {
+        let st = &world.states[*id as usize];
+        if let Some(kind) = steve_block(&st.name) {
+            let i = i as i32;
+            let p = [i % main.size[0], i / (main.size[0] * main.size[2]), (i / main.size[0]) % main.size[2]];
+            report.steve_blocks.entry(kind).or_default().push(add(p, min));
+            if s.strip_steve_blocks {
+                *id = if st.prop("waterlogged") == Some("true") { water_id } else { AIR };
+            }
+        }
+    }
+
+    let sky = (s.skybox_chunks > 0).then(|| {
+        progress("Reading the skybox terrain");
+        let r = s.skybox_chunks * 16;
+        Grid::load(&mut world, [min[0] - r, (min[1] - 16).max(-64), min[2] - r], [max[0] + r, 319, max[2] + r])
+    });
+
+    progress("Building brushes");
+    let shapes: Vec<Shape> = world.states.iter().map(|st| assets.shape(st)).collect();
+    let mut mats = Materials::default();
+    let mut vmf = Vmf::default();
+    let mut detail = Entity::new("func_detail", &[]);
+
+    let x_main = Xform { origin, div: 1.0, add: [0.0; 3] };
+    let main = Region { grid: main, shapes: &shapes, states: &world.states };
+    build_cubes(&main, &x_main, &mut assets, &mut mats, &mut vmf.world, &mut detail.solids);
+    build_partials(&main, &x_main, &mut assets, &mut mats, &mut detail.solids);
+    build_fluids(&main, &x_main, &mut assets, &mut mats, &mut vmf);
+    build_ramps(&main, &x_main, &mut detail.solids);
+    let (lo, hi) = (min.map(|c| c as i64 * BLOCK as i64), max.map(|c| (c + 1) as i64 * BLOCK as i64));
+    shell(&x_main, lo, hi, BLOCK as i64, &mut vmf.world);
+
+    if let Some(grid) = sky {
+        let sky_min_y = grid.min[1];
+        let sky_max = add(grid.min, add(grid.size, [-1; 3]));
+        // The miniature sits at the bottom of the map; its copy of the map origin is the sky_camera.
+        let ground = (o[1] - sky_min_y) as f64 * BLOCK as f64 / SKY_SCALE as f64;
+        let sky_origin = [0.0, 0.0, -(MAX_COORD as f64) + 256.0 + ground];
+        let x_sky = Xform { origin, div: SKY_SCALE as f64, add: sky_origin };
+        let top = x_sky.pt([0, (sky_max[1] + 1) as i64 * BLOCK as i64, 0])[2] + 16.0;
+        let main_bottom = x_main.pt([0, (min[1] - 1) as i64 * BLOCK as i64, 0])[2];
+        if top + 64.0 > main_bottom {
+            return Err("the 3D skybox would overlap the playable box: make the box shorter or move it up".into());
+        }
+        let region = Region { grid, shapes: &shapes, states: &world.states };
+        let mut sky_solids = vec![];
+        build_sky(&region, (min, max), &x_sky, &mut assets, &mut mats, &mut sky_solids);
+        detail.solids.extend(sky_solids);
+        let (lo, hi) = (
+            region.grid.min.map(|c| c as i64 * BLOCK as i64),
+            sky_max.map(|c| (c + 1) as i64 * BLOCK as i64),
+        );
+        shell(&x_sky, lo, hi, BLOCK as i64, &mut vmf.world);
+        vmf.entities.push(Entity::new(
+            "sky_camera",
+            &[("origin", fmt3(sky_origin)), ("scale", SKY_SCALE.to_string()), ("angles", "0 0 0".into()), ("fogenable", "0".into())],
+        ));
+    }
+
+    if !detail.solids.is_empty() {
+        vmf.entities.push(detail);
+    }
+    let light_z = x_main.pt([0, max[1] as i64 * BLOCK as i64, 0])[2];
+    vmf.entities.push(Entity::new(
+        "light_environment",
+        &[
+            ("origin", fmt3([0.0, 0.0, light_z])),
+            ("angles", format!("0 {} 0", s.sun_yaw)),
+            ("pitch", format!("{}", -s.sun_pitch)),
+            ("_light", "255 244 224 400".into()),
+            ("_ambient", "160 180 210 120".into()),
+        ],
+    ));
+    vmf.world_kv = vec![
+        ("skyname".into(), s.skyname.clone()),
+        ("maxpropscreenwidth".into(), "-1".into()),
+        ("detailvbsp".into(), "detail.vbsp".into()),
+        ("detailmaterial".into(), "detail/detailsprites".into()),
+        ("comment".into(), format!("Exported from Minecraft; map origin is block {} {} {}", o[0], o[1], o[2])),
+    ];
+
+    progress("Writing materials");
+    mats.write(&mut assets, &s.out).map_err(|e| e.to_string())?;
+    let vmf_path = s.out.join("mapsrc").join(format!("{}.vmf", s.name));
+    std::fs::create_dir_all(vmf_path.parent().unwrap()).map_err(|e| e.to_string())?;
+    std::fs::write(&vmf_path, vmf.to_text()).map_err(|e| e.to_string())?;
+
+    report.brushes = vmf.brush_count();
+    report.sides = vmf.side_count();
+    report.materials = mats.len();
+    report.vmf_path = vmf_path;
+    if report.brushes > MAX_BRUSHES {
+        report.warnings.push(format!("{} brushes: VBSP's limit is {MAX_BRUSHES}. Shrink the box or the skybox radius.", report.brushes));
+    }
+    if report.sides > MAX_BRUSHSIDES {
+        report.warnings.push(format!("{} brush sides: VBSP's limit is {MAX_BRUSHSIDES}.", report.sides));
+    }
+    if report.materials > MAX_TEXDATA {
+        report.warnings.push(format!("{} materials: VBSP's limit is {MAX_TEXDATA}.", report.materials));
+    }
+    Ok(report)
+}
+
+fn fmt3(p: V3) -> String {
+    format!("{} {} {}", p[0], p[1], p[2])
+}
+
+/// Hollow box of toolsskybox around `lo..hi` (block units), `t` thick, sealing the map.
+fn shell(x: &Xform, lo: [i64; 3], hi: [i64; 3], t: i64, out: &mut Vec<Solid>) {
+    let faces: [FaceMat; 6] = std::array::from_fn(|d| tool_face(SKYBOX, d));
+    let (olo, ohi) = (lo.map(|c| c - t), hi.map(|c| c + t));
+    for a in 0..3 {
+        for high in [false, true] {
+            let (mut mn, mut mx) = (olo, ohi);
+            // Walls along later axes sit inside the earlier ones so corners are covered once.
+            for b in 0..a {
+                mn[b] = lo[b];
+                mx[b] = hi[b];
+            }
+            if high {
+                mn[a] = hi[a];
+            } else {
+                mx[a] = lo[a];
+            }
+            out.push(box_solid(x, mn, mx, &faces));
+        }
+    }
+}
+
+type CubeKey = (bool, [FaceMat; 6]);
+
+fn cube_faces(assets: &mut Assets, mats: &mut Materials, sh: &Shape, shader: Shader) -> [FaceMat; 6] {
+    std::array::from_fn(|d| match &sh.elems[0].faces[d] {
+        Some(f) => {
+            let (mat, width) = mats.face(assets, &f.layers, shader);
+            FaceMat { mat, u: f.u, v: f.v, width }
+        }
+        None => nodraw_face(d),
+    })
+}
+
+/// Full cubes, greedy-merged. Opaque ones are world brushes; glass and leaves go in `detail`.
+fn build_cubes(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials, world: &mut Vec<Solid>, detail: &mut Vec<Solid>) {
+    let mut keys: HashMap<CubeKey, u32> = HashMap::new();
+    let mut by_id: Vec<CubeKey> = vec![];
+    let mut per_state: HashMap<StateId, u32> = HashMap::new();
+    let key: Vec<u32> = r
+        .grid
+        .cells
+        .iter()
+        .map(|&id| {
+            let sh = &r.shapes[id as usize];
+            if !sh.full {
+                return 0;
+            }
+            *per_state.entry(id).or_insert_with(|| {
+                let k = (sh.opaque, cube_faces(assets, mats, sh, Shader::Lit));
+                let n = keys.len() as u32 + 1;
+                *keys.entry(k.clone()).or_insert_with(|| {
+                    by_id.push(k);
+                    n
+                })
+            })
+        })
+        .collect();
+    let at = |p: [i32; 3]| r.grid.idx(p).map(|i| key[i]);
+    let exposed = |p: [i32; 3], d: usize, k: u32| -> bool {
+        let n = add(p, DIRS[d]);
+        match at(n) {
+            None => false, // against the sealing shell
+            Some(nk) => {
+                let opaque_n = nk != 0 && by_id[nk as usize - 1].0;
+                !opaque_n && nk != k
+            }
+        }
+    };
+    for (lo, hi, k) in greedy(r.grid.size, &key) {
+        let (opaque, faces) = &by_id[k as usize - 1];
+        let faces: [FaceMat; 6] = std::array::from_fn(|d| {
+            if face_cells(lo, hi, d).any(|p| exposed(p, d, k)) { faces[d].clone() } else { nodraw_face(d) }
+        });
+        let solid = box_solid(x, cell_units(r, lo), cell_units(r, hi), &faces);
+        if *opaque { world.push(solid) } else { detail.push(solid) }
+    }
+}
+
+/// Grid position to block units.
+fn cell_units(r: &Region, p: [i32; 3]) -> [i64; 3] {
+    [0, 1, 2].map(|i| (r.grid.min[i] + p[i]) as i64 * BLOCK as i64)
+}
+
+/// One func_detail box per element of every non-cube block. Faces against an opaque cube are nodraw.
+fn build_partials(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials, detail: &mut Vec<Solid>) {
+    for i in 0..r.grid.cells.len() as i32 {
+        let p = [i % r.grid.size[0], i / (r.grid.size[0] * r.grid.size[2]), (i / r.grid.size[0]) % r.grid.size[2]];
+        let sh = &r.shapes[r.grid.cells[i as usize] as usize];
+        if sh.full || sh.kind != Kind::Block {
+            continue;
+        }
+        let base = cell_units(r, p);
+        for e in &sh.elems {
+            if (0..3).any(|a| e.to[a] <= e.from[a]) {
+                continue; // flat quads (rails, vines) have no volume
+            }
+            let faces: [FaceMat; 6] = std::array::from_fn(|d| match &e.faces[d] {
+                Some(f) if !f.cull.is_some_and(|c| r.shape(add(p, DIRS[c])).map_or(true, |n| n.opaque)) => {
+                    let (mat, width) = mats.face(assets, &f.layers, Shader::Lit);
+                    FaceMat { mat, u: f.u, v: f.v, width }
+                }
+                _ => nodraw_face(d),
+            });
+            let lo = [0, 1, 2].map(|a| base[a] + e.from[a] as i64);
+            let hi = [0, 1, 2].map(|a| base[a] + e.to[a] as i64);
+            detail.push(box_solid(x, lo, hi, &faces));
+        }
+    }
+}
+
+/// Water as VBSP water volumes (water material on top, nodraw elsewhere); lava as a visible
+/// func_illusionary plus a trigger_hurt that kills.
+fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials, vmf: &mut Vmf) {
+    let n = r.grid.cells.len();
+    let pos = |i: usize| {
+        let i = i as i32;
+        [i % r.grid.size[0], i / (r.grid.size[0] * r.grid.size[2]), (i / r.grid.size[0]) % r.grid.size[2]]
+    };
+    let water: Vec<u32> = (0..n).map(|i| r.water(pos(i)) as u32).collect();
+    for (lo, hi, _) in greedy(r.grid.size, &water) {
+        let surface = face_cells(lo, hi, UP).any(|p| {
+            let up = add(p, DIRS[UP]);
+            r.grid.get(up).is_some() && !r.water(up) && !r.shape(up).is_some_and(|s| s.opaque)
+        });
+        let faces: [FaceMat; 6] = std::array::from_fn(|d| if d == UP && surface { tool_face(WATER, d) } else { nodraw_face(d) });
+        vmf.world.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &faces));
+    }
+
+    let lava: Vec<u32> = (0..n).map(|i| r.lava(pos(i)) as u32).collect();
+    let boxes = greedy(r.grid.size, &lava);
+    if boxes.is_empty() {
+        return;
+    }
+    let (mat, width) = mats.face(assets, &[Layer { tex: "block/lava_still".into(), tint: None }], Shader::Unlit);
+    let mut visual = Entity::new("func_illusionary", &[("rendermode", "0".into())]);
+    let mut hurt = Entity::new(
+        "trigger_hurt",
+        &[("damage", "10000".into()), ("damagecap", "20000".into()), ("damagetype", "8".into()), ("spawnflags", "1".into())],
+    );
+    let trig: [FaceMat; 6] = std::array::from_fn(|d| tool_face(TRIGGER, d));
+    for (lo, hi, _) in boxes {
+        let faces: [FaceMat; 6] = std::array::from_fn(|d| {
+            let open = face_cells(lo, hi, d).any(|p| {
+                let q = add(p, DIRS[d]);
+                r.grid.get(q).is_some() && !r.lava(q) && !r.shape(q).is_some_and(|s| s.opaque)
+            });
+            if open { FaceMat { mat: mat.clone(), u: DEFAULT_UV[d].0, v: DEFAULT_UV[d].1, width } } else { nodraw_face(d) }
+        });
+        let (a, b) = (cell_units(r, lo), cell_units(r, hi));
+        visual.solids.push(box_solid(x, a, b, &faces));
+        hurt.solids.push(box_solid(x, a, b, &trig));
+    }
+    vmf.entities.push(visual);
+    vmf.entities.push(hurt);
+}
+
+/// Playerclip ramps so TF2's 18-unit step can climb Minecraft's 24-unit half-blocks:
+/// a wedge over each bottom stair along its facing, and a wedge in front of every half-block rise.
+fn build_ramps(r: &Region, x: &Xform, out: &mut Vec<Solid>) {
+    let half = BLOCK as i64 / 2;
+    let horizontal = [2usize, 3, 4, 5];
+    for i in 0..r.grid.cells.len() as i32 {
+        let p = [i % r.grid.size[0], i / (r.grid.size[0] * r.grid.size[2]), (i / r.grid.size[0]) % r.grid.size[2]];
+        let base = cell_units(r, p);
+        let cell = |y0: i64, y1: i64| ([base[0], base[1] + y0, base[2]], [base[0] + BLOCK as i64, base[1] + y1, base[2] + BLOCK as i64]);
+        let st = r.state(p).unwrap();
+        if st.name.ends_with("_stairs") && st.prop("half") == Some("bottom") {
+            if let Some(d) = st.prop("facing").and_then(|f| crate::assets::DIR_NAMES.iter().position(|n| *n == f)) {
+                let (lo, hi) = cell(0, BLOCK as i64);
+                out.push(wedge_solid(x, lo, hi, d));
+            }
+            continue;
+        }
+        let above = add(p, DIRS[UP]);
+        // Floor at the bottom of an open cell, next to a bottom slab: ramp up onto the slab.
+        if r.air_like(p) && r.top_solid(add(p, [0, -1, 0])) {
+            for &d in &horizontal {
+                let n = add(p, DIRS[d]);
+                if r.bottom_slab(n) && r.air_like(add(n, DIRS[UP])) {
+                    let (lo, hi) = cell(0, half);
+                    out.push(wedge_solid(x, lo, hi, d));
+                }
+            }
+        }
+        // On top of a bottom slab, next to a full-height block: ramp over the slab's upper half.
+        if r.bottom_slab(p) && r.air_like(above) {
+            for &d in &horizontal {
+                let n = add(p, DIRS[d]);
+                if r.top_solid(n) && r.air_like(add(n, DIRS[UP])) {
+                    let (lo, hi) = cell(half, BLOCK as i64);
+                    out.push(wedge_solid(x, lo, hi, d));
+                }
+            }
+        }
+    }
+}
+
+/// The 1/16 miniature: surface cubes only (buried ones are never seen), water and lava tops.
+/// Columns inside the playable box are left out so the miniature never shows through its walls.
+fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), x: &Xform, assets: &mut Assets, mats: &mut Materials, out: &mut Vec<Solid>) {
+    let in_play = |p: [i32; 3]| {
+        let a = add(p, r.grid.min);
+        (play.0[0]..=play.1[0]).contains(&a[0]) && (play.0[2]..=play.1[2]).contains(&a[2])
+    };
+    let opaque = |p: [i32; 3]| match r.shape(p) {
+        Some(s) => s.opaque || in_play(p),
+        None => false, // the miniature's edge shows its cut face
+    };
+    let mut keys: HashMap<CubeKey, u32> = HashMap::new();
+    let mut by_id: Vec<CubeKey> = vec![];
+    let water_layers = [Layer { tex: "block/water_still".into(), tint: Some([0x3F, 0x76, 0xE4]) }];
+    let lava_layers = [Layer { tex: "block/lava_still".into(), tint: None }];
+    let mut intern = |k: CubeKey| -> u32 {
+        let n = keys.len() as u32 + 1;
+        *keys.entry(k.clone()).or_insert_with(|| {
+            by_id.push(k);
+            n
+        })
+    };
+    let mut state_key: HashMap<StateId, u32> = HashMap::new();
+    let mut key = vec![0u32; r.grid.cells.len()];
+    for (i, &id) in r.grid.cells.iter().enumerate() {
+        let i32_ = i as i32;
+        let p = [i32_ % r.grid.size[0], i32_ / (r.grid.size[0] * r.grid.size[2]), (i32_ / r.grid.size[0]) % r.grid.size[2]];
+        if in_play(p) {
+            continue;
+        }
+        let sh = &r.shapes[id as usize];
+        let fluid = if sh.kind == Kind::Water || sh.waterlogged {
+            Some((&water_layers[..], Shader::Lit))
+        } else if sh.kind == Kind::Lava {
+            Some((&lava_layers[..], Shader::Unlit))
+        } else {
+            None
+        };
+        if let Some((layers, shader)) = fluid {
+            let up = add(p, DIRS[UP]);
+            if !r.water(up) && !r.lava(up) && !opaque(up) {
+                let (mat, width) = mats.face(assets, layers, shader);
+                let faces: [FaceMat; 6] = std::array::from_fn(|d| {
+                    if d == UP { FaceMat { mat: mat.clone(), u: DEFAULT_UV[d].0, v: DEFAULT_UV[d].1, width } } else { nodraw_face(d) }
+                });
+                key[i] = intern((false, faces));
+            }
+            continue;
+        }
+        if !sh.full || (0..6).all(|d| opaque(add(p, DIRS[d]))) {
+            continue;
+        }
+        key[i] = *state_key.entry(id).or_insert_with(|| {
+            let faces = cube_faces(assets, mats, sh, Shader::Lit);
+            intern((sh.opaque, faces))
+        });
+    }
+    for (lo, hi, k) in greedy(r.grid.size, &key) {
+        let faces = &by_id[k as usize - 1].1;
+        let faces: [FaceMat; 6] = std::array::from_fn(|d| {
+            let shown = face_cells(lo, hi, d).any(|p| {
+                let n = add(p, DIRS[d]);
+                !opaque(n) && r.grid.idx(n).map_or(true, |j| key[j] != k)
+            });
+            if shown { faces[d].clone() } else { nodraw_face(d) }
+        });
+        out.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &faces));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vmf::{dot, normal, sub};
+
+    #[test]
+    fn greedy_cube_is_one_box() {
+        let size = [3, 3, 3];
+        let boxes = greedy(size, &vec![7u32; 27]);
+        assert_eq!(boxes, vec![([0, 0, 0], [3, 3, 3], 7)]);
+        // An L shape needs two.
+        let mut k = vec![1u32; 27];
+        for z in 1..3 {
+            for x in 1..3 {
+                for y in 1..3 {
+                    k[((y * 3 + z) * 3 + x) as usize] = 0;
+                }
+            }
+        }
+        assert_eq!(greedy(size, &k).iter().map(|b| (b.1[0] - b.0[0]) * (b.1[1] - b.0[1]) * (b.1[2] - b.0[2])).sum::<i32>(), 27 - 8);
+    }
+
+    #[test]
+    fn steve_blocks() {
+        assert_eq!(steve_block("red_wool"), Some("wool"));
+        assert_eq!(steve_block("rail"), Some("rail"));
+        assert_eq!(steve_block("powered_rail"), None);
+        assert_eq!(steve_block("white_carpet"), None);
+        assert_eq!(steve_block("stone"), None);
+    }
+
+    fn all_points_inside(s: &Solid, pts: &[V3]) -> bool {
+        s.sides.iter().all(|side| {
+            let [a, b, c] = side.pts;
+            let n = normal(a, b, c);
+            pts.iter().all(|p| dot(n, sub(*p, a)) <= 1e-6)
+        })
+    }
+
+    #[test]
+    fn wedge_is_convex_and_walkable() {
+        let x = Xform { origin: [48, 0, 0], div: 1.0, add: [0.0; 3] };
+        for d in 2..6 {
+            let w = wedge_solid(&x, [48, 0, 0], [96, 48, 48], d);
+            assert_eq!(w.sides.len(), 5);
+            let pts: Vec<V3> = w.sides.iter().flat_map(|s| s.pts).collect();
+            assert!(all_points_inside(&w, &pts), "dir {d}");
+            // Exactly one face slopes, at 45 degrees, facing up and away from the rise.
+            let slopes: Vec<V3> = w
+                .sides
+                .iter()
+                .map(|s| normal(s.pts[0], s.pts[1], s.pts[2]))
+                .map(|n| {
+                    let l = dot(n, n).sqrt();
+                    n.map(|c| c / l)
+                })
+                .filter(|n| n[2] > 0.01 && n[2] < 0.99)
+                .collect();
+            assert_eq!(slopes.len(), 1);
+            assert!(slopes[0][2] >= 0.7, "too steep to walk: {:?}", slopes[0]);
+            let rise = axis(DIRS[d]);
+            assert!(dot(slopes[0], rise) < 0.0);
+        }
+    }
+
+    #[test]
+    fn box_faces_point_out() {
+        let x = Xform { origin: [0; 3], div: 1.0, add: [0.0; 3] };
+        let faces: [FaceMat; 6] = std::array::from_fn(nodraw_face);
+        let b = box_solid(&x, [0, 0, 0], [96, 48, 144], &faces);
+        for (d, s) in b.sides.iter().enumerate() {
+            let n = normal(s.pts[0], s.pts[1], s.pts[2]);
+            assert!(dot(n, axis(DIRS[d])) > 0.0, "face {d}");
+        }
+    }
+
+    #[test]
+    fn whole_block_offset() {
+        // Cell (5, 70, -3) relative to an origin block lands on a 48-unit lattice point.
+        let o = [2i64, 64, -10].map(|c| c * BLOCK as i64);
+        let x = Xform { origin: o, div: 1.0, add: [0.0; 3] };
+        let p = x.pt([5 * 48, 70 * 48, -3 * 48]);
+        assert!(p.iter().all(|c| c.rem_euclid(48.0) == 0.0));
+        assert_eq!(p, [144.0, -336.0, 288.0]);
+    }
+}
