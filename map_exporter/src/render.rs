@@ -564,12 +564,12 @@ impl Renderer {
 }
 
 /// Source's 2D skybox faces in its order, each as (suffix, forward, image right, image up) in
-/// Source axes. From Quake's st_to_vec, whose face order (rt bk lf ft up dn) Source kept.
-/// shortcut: orientation unverified in game; check each face's seams after the first export.
+/// Source axes. Checked in game with labelled faces: rt looks along +x, bk +y, lf -x, ft -y (counter-clockwise
+/// from above). shortcut: up and dn orientation still being checked.
 pub const SKY_FACES: [(&str, [f32; 3], [f32; 3], [f32; 3]); 6] = [
     ("rt", [1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]),
-    ("bk", [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
-    ("lf", [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+    ("bk", [0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
+    ("lf", [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
     ("ft", [0.0, -1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]),
     ("up", [0.0, 0.0, 1.0], [0.0, -1.0, 0.0], [-1.0, 0.0, 0.0]),
     ("dn", [0.0, 0.0, -1.0], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]),

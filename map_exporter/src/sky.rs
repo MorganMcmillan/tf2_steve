@@ -360,12 +360,13 @@ impl SkyArt {
 }
 
 /// A labelled test face for checking the cube's orientation in game: each face a colour, a white bar on its
-/// top edge and a black bar on its left edge, so a rotated or mirrored face shows at once.
+/// top edge, black bottom, red left and green right, so a rotated or mirrored face shows at once.
 pub fn test_face(index: usize, size: u32) -> RgbaImage {
     let bg = [[220, 40, 40], [230, 200, 40], [40, 190, 60], [40, 200, 220], [50, 70, 230], [200, 60, 200]][index];
     RgbaImage::from_fn(size, size, |x, y| {
         let e = size / 8;
-        let c = if y < e { [255, 255, 255] } else if x < e { [0, 0, 0] } else { bg };
+        // top white, bottom black, left red, right green
+        let c = if y < e { [255, 255, 255] } else if y >= size - e { [0, 0, 0] } else if x < e { [255, 0, 0] } else if x >= size - e { [0, 255, 0] } else { bg };
         Rgba([c[0], c[1], c[2], 255])
     })
 }
