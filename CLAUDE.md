@@ -4,4 +4,6 @@ The Visual Studio solution has no Release x64 configuration, so you're going to 
 
 Do not assume anything about Minecraft's implementation. The decompiled source code is in `decompiled-1.14.4`.
 
+During testing you may notice TF2 segfaults on exit. This is normal.
+
 Commit after every change you make.
