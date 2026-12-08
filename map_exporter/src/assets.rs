@@ -295,7 +295,11 @@ fn resolve_texture(t: &str, textures: &Map<String, Value>) -> Option<String> {
     let mut t = t.to_string();
     for _ in 0..16 {
         match t.strip_prefix('#') {
-            Some(key) => t = textures.get(key)?.as_str()?.to_string(),
+            // 26.x lets a texture be {"sprite": ..., "force_translucent": ...} (glass, ice).
+            Some(key) => {
+                let v = textures.get(key)?;
+                t = v.as_str().or_else(|| v.get("sprite")?.as_str())?.to_string()
+            }
             None => return Some(t.strip_prefix("minecraft:").unwrap_or(&t).to_string()),
         }
     }
@@ -435,5 +439,14 @@ mod tests {
         let leaves = a.shape(&st("oak_leaves", &[("distance", "1"), ("persistent", "false"), ("waterlogged", "false")]));
         assert!(leaves.full && !leaves.opaque);
         assert_eq!(a.shape(&st("water", &[("level", "0")])).kind, Kind::Water);
+    }
+
+    #[test]
+    fn glass_is_a_full_block_that_hides_nothing() {
+        let Some(mut a) = jar() else { return };
+        for name in ["glass", "tinted_glass", "white_stained_glass", "ice"] {
+            let g = a.shape(&st(name, &[]));
+            assert!(g.full && !g.opaque, "{name}: full {} opaque {}", g.full, g.opaque);
+        }
     }
 }
