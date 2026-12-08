@@ -788,9 +788,15 @@ fn greedy_shown(size: [i32; 3], cells: &[Option<Shown>]) -> Vec<([i32; 3], [i32;
 /// As `greedy_shown`, with no box longer than `limit` cells on any side. Tries each order of growing the
 /// axes and keeps the one with the fewest boxes.
 fn greedy_shown_limit(size: [i32; 3], cells: &[Option<Shown>], limit: i32) -> Vec<([i32; 3], [i32; 3], Shown)> {
+    greedy_shown_overlap(size, cells, limit, false)
+}
+
+/// As `greedy_shown_limit`; with `overlap`, boxes may also take cells earlier boxes already cover (for
+/// volumes that may overlap, such as water), which makes them bigger and fewer.
+fn greedy_shown_overlap(size: [i32; 3], cells: &[Option<Shown>], limit: i32, overlap: bool) -> Vec<([i32; 3], [i32; 3], Shown)> {
     let mut best: Option<Vec<_>> = None;
     for order in ALL_ORDERS {
-        let boxes = greedy_shown_order(size, cells, order, limit);
+        let boxes = greedy_shown_order(size, cells, order, limit, overlap);
         if best.as_ref().map_or(true, |b| boxes.len() < b.len()) {
             best = Some(boxes);
         }
@@ -799,7 +805,7 @@ fn greedy_shown_limit(size: [i32; 3], cells: &[Option<Shown>], limit: i32) -> Ve
 }
 
 /// `order` is the axes in the order a box grows along them (also the scan, fastest loop first).
-fn greedy_shown_order(size: [i32; 3], cells: &[Option<Shown>], order: [usize; 3], limit: i32) -> Vec<([i32; 3], [i32; 3], Shown)> {
+fn greedy_shown_order(size: [i32; 3], cells: &[Option<Shown>], order: [usize; 3], limit: i32, overlap: bool) -> Vec<([i32; 3], [i32; 3], Shown)> {
     let at = |p: [i32; 3]| ((p[1] * size[2] + p[2]) * size[0] + p[0]) as usize;
     let mut used = vec![false; cells.len()];
     let mut out = vec![];
@@ -810,7 +816,7 @@ fn greedy_shown_order(size: [i32; 3], cells: &[Option<Shown>], order: [usize; 3]
             for z in lo[2]..hi[2] {
                 for x in lo[0]..hi[0] {
                     let j = at([x, y, z]);
-                    let c = cells[j].filter(|_| !used[j])?;
+                    let c = cells[j].filter(|_| overlap || !used[j])?;
                     for d in 0..6 {
                         if let Some(m) = c[d] {
                             match f[d] {
@@ -1013,7 +1019,7 @@ fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials
             })
             .collect()
     };
-    let boxes = greedy_shown(r.grid.size, &layer(true)).into_iter().chain(greedy_shown(r.grid.size, &layer(false)));
+    let boxes = greedy_shown(r.grid.size, &layer(true)).into_iter().chain(greedy_shown_overlap(r.grid.size, &layer(false), i32::MAX, true));
     for (lo, hi, shown) in boxes {
         let faces: [FaceMat; 6] = std::array::from_fn(|d| if shown[d].is_some() { tool_face(WATER, d) } else { nodraw_face(d) });
         let mut top = cell_units(r, hi);
