@@ -83,6 +83,8 @@ pub struct App {
     renderer: Option<Renderer>,
     texture: Option<(egui::TextureId, [u32; 2])>,
     view_chunks: i32,
+    /// Typed into the teleport fields.
+    teleport: [i32; 3],
     next_corner: usize,
     steve: BTreeMap<&'static str, Vec<[i32; 3]>>,
     checked_box: Option<([i32; 3], [i32; 3])>,
@@ -102,6 +104,7 @@ impl App {
             renderer: None,
             texture: None,
             view_chunks: 8,
+            teleport: [0, 90, 0],
             next_corner: 0,
             steve: BTreeMap::new(),
             checked_box: None,
@@ -250,6 +253,20 @@ impl App {
             }
             self.save();
         }
+        ui.horizontal(|ui| {
+            ui.label("Teleport to");
+            for v in &mut self.teleport {
+                ui.add(egui::DragValue::new(v));
+            }
+            if ui.button("Go").clicked() {
+                let [x, y, z] = self.teleport;
+                self.saved.camera = [x as f32 + 0.5, y as f32, z as f32 + 0.5];
+                self.save();
+            }
+            if ui.button("Here").on_hover_text("Copy the camera's position into the fields").clicked() {
+                self.teleport = self.saved.camera.map(|c| c.floor() as i32);
+            }
+        });
         ui.separator();
 
         ui.heading("Playable box");
