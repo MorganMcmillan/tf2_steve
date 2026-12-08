@@ -58,6 +58,9 @@ pub struct Settings {
     /// Deep water volumes run through the lake and sea beds (fewer, bigger brushes). Opt-in only: in the compiled map it
     /// hides about half the stone and dirt faces around water.
     pub simplify_water: bool,
+    /// The 3D skybox's water is TF2 water brushes at 1/16 scale instead of prop quads. They count against VBSP's
+    /// brush limit, so the over-budget fallback turns this off first.
+    pub sky_water: bool,
 }
 
 #[derive(Default, Debug)]
@@ -353,8 +356,21 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
     if r.brushes <= BRUSH_BUDGET || s.simplify_underground {
         return Ok(r);
     }
-    progress(&format!("{} brushes is too many for VBSP; redoing with plain stone underground", r.brushes));
-    let mut r2 = export_once(&Settings { simplify_underground: true, ..s.clone() }, progress)?;
+    let mut s = s.clone();
+    let mut full = r.brushes;
+    if s.sky_water {
+        progress(&format!("{} brushes is too many for VBSP; redoing with the skybox water as props", r.brushes));
+        s.sky_water = false;
+        let mut r1 = export_once(&s, progress)?;
+        if r1.brushes <= BRUSH_BUDGET || s.simplify_underground {
+            r1.warnings.push(format!("{} brushes with TF2 water in the skybox; its water is props instead ({} brushes)", r.brushes, r1.brushes));
+            return Ok(r1);
+        }
+        full = r1.brushes;
+    }
+    progress(&format!("{full} brushes is too many for VBSP; redoing with plain stone underground"));
+    let r = Report { brushes: full, ..r };
+    let mut r2 = export_once(&Settings { simplify_underground: true, ..s }, progress)?;
     r2.warnings.push(format!("{} brushes at full detail; used simplify-underground ({} brushes)", r.brushes, r2.brushes));
     if r2.brushes > 8192 {
         r2.warnings.push("still over VBSP's 8192 brush limit: export a smaller box".into());
@@ -485,7 +501,7 @@ fn export_once(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> 
         }
         let region = Region { grid, shapes: &shapes, states: &world.states };
         let mut sky_tiles = Tiles::new();
-        build_sky(&region, (min, max), s.cull_below, &x_sky, &mut assets, &mut mats, &mut sky_tiles);
+        build_sky(&region, (min, max), s.cull_below, &x_sky, &mut assets, &mut mats, &mut sky_tiles, s.sky_water.then_some(&mut vmf.world));
         prop_groups.push(("sky", sky_tiles));
         let (lo, hi) = (
             region.grid.min.map(|c| c as i64 * BLOCK as i64),
@@ -1188,7 +1204,7 @@ const SKY_BOX_LIMIT: i32 = 32;
 /// The 1/16 miniature, as props: full cubes (glass and leaves as if solid) merged like the playable box,
 /// plus water and lava surfaces. Columns inside the playable box are left out so the miniature
 /// never shows through its walls.
-fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), cull_below: i32, x: &Xform, assets: &mut Assets, mats: &mut Materials, out: &mut Tiles) {
+fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), cull_below: i32, x: &Xform, assets: &mut Assets, mats: &mut Materials, out: &mut Tiles, mut water_brushes: Option<&mut Vec<Solid>>) {
     let in_play = |p: [i32; 3]| {
         let a = add(p, r.grid.min);
         (play.0[0]..=play.1[0]).contains(&a[0]) && (play.0[2]..=play.1[2]).contains(&a[2])
@@ -1243,6 +1259,11 @@ fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), cull_below: i32, x: &Xform,
     }
     for (lo, hi, k) in greedy(r.grid.size, &fluid_key) {
         let mut faces: Shown = [None; 6];
+        if let (Some(world), true) = (water_brushes.as_deref_mut(), k - 1 == water_id) {
+            let faces: [FaceMat; 6] = std::array::from_fn(|d| if d == UP { tool_face(WATER, d) } else { nodraw_face(d) });
+            world.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &faces));
+            continue;
+        }
         faces[UP] = Some(k - 1);
         box_quads(out, r, x, lo, hi, &ids.faces(&faces), mats);
     }

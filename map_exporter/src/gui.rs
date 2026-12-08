@@ -30,6 +30,7 @@ struct Saved {
     moon_phase: usize,
     clouds: bool,
     simplify_underground: bool,
+    sky_water: bool,
     panorama: u32,
     panorama_chunks: i32,
     /// Terrain below this height isn't drawn, so caves under it don't clutter the view.
@@ -56,6 +57,7 @@ impl Default for Saved {
             moon_phase: 0,
             clouds: true,
             simplify_underground: false,
+            sky_water: true,
             panorama: 1024,
             panorama_chunks: 16,
             cull_below: 48,
@@ -372,6 +374,7 @@ impl App {
         changed |= ui.checkbox(&mut self.saved.emit_lights, "Glowing blocks emit light").changed();
         changed |= ui.checkbox(&mut self.saved.clouds, "Clouds in the panorama").changed();
         changed |= ui.checkbox(&mut self.saved.simplify_underground, "Plain stone under cover (fewer brushes)").changed();
+        changed |= ui.checkbox(&mut self.saved.sky_water, "TF2 water in the 3D skybox (uses brushes)").changed();
 
         self.check_box();
         if !self.steve.is_empty() {
@@ -438,6 +441,7 @@ impl App {
             sun_manual: s.sun_manual,
             simplify_underground: s.simplify_underground,
             simplify_water: false,
+            sky_water: s.sky_water,
         };
         let (tx, rx) = channel();
         std::thread::spawn(move || {

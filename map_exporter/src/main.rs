@@ -28,6 +28,7 @@ Options:
   --no-clouds               leave Minecraft's clouds out of the panorama
   --simplify-underground    under cover, make andesite, diorite, granite, tuff, gravel and ores plain stone (fewer brushes)
   --simplify-water          let water volumes run through lake and sea beds (about 1,200 fewer brushes, but hides stone and dirt faces around water)
+  --no-sky-water            build the 3D skybox's water as props instead of TF2 water brushes
   --sun <pitch>,<yaw>       light the map from this sun angle (degrees up, compass yaw) instead of from --time
   --panorama <size>         2D skybox face size rendered from the terrain (default 1024, 0 for TF2's sky)
   --no-lights               don't turn glowing blocks (torches, lava, glowstone...) into light entities
@@ -83,6 +84,7 @@ fn run() -> Result<(), String> {
     let (mut time, mut moon_phase, mut clouds, mut sun_manual) = (6000.0f32, 0usize, true, false);
     let mut simplify_underground = false;
     let mut simplify_water = false;
+    let mut sky_water = true;
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} needs a value"));
         match a.as_str() {
@@ -112,6 +114,7 @@ fn run() -> Result<(), String> {
             "--no-clouds" => clouds = false,
             "--simplify-underground" => simplify_underground = true,
             "--simplify-water" => simplify_water = true,
+            "--no-sky-water" => sky_water = false,
             "--cull-below" => cull_below = val()?.parse().map_err(|e| format!("--cull-below: {e}"))?,
             "--panorama-chunks" => panorama_chunks = val()?.parse().map_err(|e| format!("--panorama-chunks: {e}"))?,
             "-h" | "--help" => {
@@ -144,6 +147,7 @@ fn run() -> Result<(), String> {
         sun_manual,
         simplify_underground,
         simplify_water,
+        sky_water,
     };
     let report = export::export(&settings, &|msg| eprintln!("{msg}..."))?;
     for (kind, at) in &report.steve_blocks {
