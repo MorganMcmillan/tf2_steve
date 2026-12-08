@@ -342,7 +342,24 @@ impl Region<'_> {
     }
 }
 
+/// VBSP stops at 8192 brushes; over this, the export is redone with `simplify_underground`.
+const BRUSH_BUDGET: usize = 8150;
+
 pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
+    let r = export_once(s, progress)?;
+    if r.brushes <= BRUSH_BUDGET || s.simplify_underground {
+        return Ok(r);
+    }
+    progress(&format!("{} brushes is too many for VBSP; redoing with plain stone underground", r.brushes));
+    let mut r2 = export_once(&Settings { simplify_underground: true, ..s.clone() }, progress)?;
+    r2.warnings.push(format!("{} brushes at full detail; used simplify-underground ({} brushes)", r.brushes, r2.brushes));
+    if r2.brushes > 8192 {
+        r2.warnings.push("still over VBSP's 8192 brush limit: export a smaller box".into());
+    }
+    Ok(r2)
+}
+
+fn export_once(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
     let min = [0, 1, 2].map(|i| s.a[i].min(s.b[i]));
     let max = [0, 1, 2].map(|i| s.a[i].max(s.b[i]));
     let mut report = Report::default();
