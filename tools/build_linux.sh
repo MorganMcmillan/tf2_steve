@@ -12,10 +12,10 @@ user=()
 run() { MSYS_NO_PATHCONV=1 "${CONTAINER:-podman}" run --rm "${user[@]}" -e HOME=/tmp -v "$root:/repo" -w "$1" "$image" bash -c "$2"; }
 
 if [[ "${1:-}" == freeze ]]; then
-    run /repo 'python3 -m venv /tmp/venv && . /tmp/venv/bin/activate &&
-        pip install --quiet pillow numpy pyinstaller imageio-ffmpeg &&
-        pyinstaller --noconfirm --onedir --noconsole --name minecraft_import --paths tools --collect-all imageio_ffmpeg \
-            --workpath /tmp/pyi --specpath /tmp/pyi --distpath /tmp/dist tools/minecraft_import.py &&
+    # Valve's image has no python3-venv; bullseye's glibc is older than any distro the game runs on, so the binary runs everywhere.
+    image=python:3.12-bullseye
+    run /repo 'pip install --user --quiet pillow numpy pyinstaller imageio-ffmpeg &&
+        python -m PyInstaller --noconfirm --onedir --noconsole --name minecraft_import --paths tools --collect-all imageio_ffmpeg             --workpath /tmp/pyi --specpath /tmp/pyi --distpath /tmp/dist tools/minecraft_import.py &&
         rm -rf dist/minecraft_import_linux && mkdir -p dist && cp -a /tmp/dist/minecraft_import dist/minecraft_import_linux'
     exit
 fi
