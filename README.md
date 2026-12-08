@@ -6,7 +6,7 @@ The mod runs on a fork of the Source SDK 2013 and uses TF2's own weapons, damage
 
 ## Installing
 
-Download `tf2_steve.zip` from Releases, extract it into `<Steam>/steamapps/sourcemods`, and restart Steam. You should see "Team Fortress 2 + Steve" in your Steam Library.
+Download `tf2_steve-<version>-windows.zip` (or `-linux.zip`) from Releases, extract it into `<Steam>/steamapps/sourcemods`, and restart Steam. You should see "Team Fortress 2 + Steve" in your Steam Library. On Linux the folder is `~/.local/share/Steam/steamapps/sourcemods`, and you restart the game by hand after the first-run import.
 
 When you first run the game, you will be prompted to extract Minecraft's assets. You'll be warned about an unrecognized executable; this is the extractor, and it will not run until you allow it. Make sure you've installed the latest version of Java Edition. The game will restart and you will be prompted to input your Minecraft username for your skin. You can click "no thanks" to keep using the default Steve skin.
 
@@ -71,6 +71,8 @@ tools/build_server.ps1
 ```
 
 Each takes optional `-Configuration` and `-Platform` arguments (default `Release`, `x64`). They need Visual Studio with MSBuild.
+
+On Linux (or Windows with Docker), `tools/build_linux.sh` builds `client.so` and `server.so` in Valve's Steam Runtime container (podman, or `CONTAINER=docker`), and `tools/build_linux.sh freeze` builds the importer.
 
 To build and run the `steve_core` tests on their own:
 

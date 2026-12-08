@@ -1,13 +1,13 @@
 tf2_steve: installing and updating
 ==================================
 
-Release zip:  tf2_steve-v<version>.zip   (the full game; it is used for new installs and for every update)
+Release zip:  tf2_steve-v<version>-windows.zip or -linux.zip   (the full game; it is used for new installs and for every update)
 
 Needs: Team Fortress 2 and Source SDK Base 2013 Multiplayer, both installed from Steam (both are free),
 and Minecraft: Java Edition 1.12 or newer installed with the official launcher, because the mod uses your own
 copy for its textures and sounds. None of Mojang's files are in this zip.
 
-Installing: extract the zip's tf2_steve folder into <Steam>/steamapps/sourcemods/ (the main Steam folder, not
+Installing: (on Linux the folder is ~/.local/share/Steam/steamapps/sourcemods) extract the zip's tf2_steve folder into <Steam>/steamapps/sourcemods/ (the main Steam folder, not
 a library folder) and restart Steam. tf2_steve then shows up in your library. The first time you start it,
 a screen asks to import Minecraft's assets; that takes about a minute and the game then restarts itself.
 

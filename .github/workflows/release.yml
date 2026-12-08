@@ -10,7 +10,26 @@ permissions:
   contents: write
 
 jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build client.so and server.so, freeze the importer
+        run: |
+          tools/build_linux.sh
+          tools/build_linux.sh freeze
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            source-sdk-2013/game/mod_tf/bin/linux64/client.so
+            source-sdk-2013/game/mod_tf/bin/linux64/server.so
+            dist/minecraft_import_linux
+
   release:
+    needs: linux
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,11 +77,16 @@ jobs:
           pyinstaller --noconfirm --onedir --noconsole --name minecraft_import --paths tools --collect-all imageio_ffmpeg `
             --distpath dist tools/minecraft_import.py
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+
       - name: Package
         shell: pwsh
         run: |
           $version = "${{ github.ref_name }}".TrimStart("v")
           python packaging/build_release.py --version $version --importer dist/minecraft_import
+          python packaging/build_release.py --version $version --importer dist/minecraft_import_linux --platform linux
 
       - name: Publish
         shell: pwsh
