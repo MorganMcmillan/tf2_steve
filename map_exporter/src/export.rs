@@ -950,21 +950,26 @@ fn build_fluids(r: &Region, x: &Xform, assets: &mut Assets, mats: &mut Materials
     };
     // Water boxes cover water cells only: a volume running through the riverbed (func_detail cubes) hid the
     // bed's faces in game. Shown face id 0 marks a water surface.
-    let water: Vec<Option<Shown>> = (0..n)
-        .map(|i| {
-            let p = pos(i);
-            if r.water(p) {
-                let up = add(p, DIRS[UP]);
-                let surface = r.grid.get(up).is_some() && !r.water(up) && !r.shape(up).is_some_and(|s| s.opaque);
-                let mut f: Shown = [None; 6];
-                f[UP] = surface.then_some(0);
-                Some(f)
-            } else {
-                None
-            }
-        })
-        .collect();
-    for (lo, hi, shown) in greedy_shown(r.grid.size, &water) {
+    // The surface layer and the water under it are merged separately: a box mixing them would put a water
+    // surface across the top of columns whose water continues upward.
+    let is_surface = |p: [i32; 3]| {
+        let up = add(p, DIRS[UP]);
+        r.grid.get(up).is_some() && !r.water(up) && !r.shape(up).is_some_and(|s| s.opaque)
+    };
+    let layer = |surface: bool| -> Vec<Option<Shown>> {
+        (0..n)
+            .map(|i| {
+                let p = pos(i);
+                (r.water(p) && is_surface(p) == surface).then(|| {
+                    let mut f: Shown = [None; 6];
+                    f[UP] = surface.then_some(0);
+                    f
+                })
+            })
+            .collect()
+    };
+    let boxes = greedy_shown(r.grid.size, &layer(true)).into_iter().chain(greedy_shown(r.grid.size, &layer(false)));
+    for (lo, hi, shown) in boxes {
         let faces: [FaceMat; 6] = std::array::from_fn(|d| if shown[d].is_some() { tool_face(WATER, d) } else { nodraw_face(d) });
         let mut top = cell_units(r, hi);
         // A source block's surface is 8/9 of a block high; sinking the water by that much also keeps it
