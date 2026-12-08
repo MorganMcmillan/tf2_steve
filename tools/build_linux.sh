@@ -9,6 +9,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 image=registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
 user=()
 [[ "$(uname -s)" == Linux ]] && user=(--user "$(id -u):$(id -g)")
+# rootless podman maps --user to an unrelated subuid, so the checkout is unwritable without keep-id (as src/sdk_container does)
+[[ "${CONTAINER:-podman}" == podman ]] && user+=(--userns=keep-id)
 run() { MSYS_NO_PATHCONV=1 "${CONTAINER:-podman}" run --rm "${user[@]}" -e HOME=/tmp -v "$root:/repo" -w "$1" "$image" bash -c "$2"; }
 
 if [[ "${1:-}" == freeze ]]; then
