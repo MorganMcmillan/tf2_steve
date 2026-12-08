@@ -77,6 +77,11 @@ impl World {
         id
     }
 
+    /// Drops cached chunks north of chunk row `cz` (the panorama walks rows south and can't keep them all).
+    pub fn forget_rows_before(&mut self, cz: i32) {
+        self.chunks.retain(|k, _| k.1 >= cz);
+    }
+
     /// The block at (x, y, z), loading its chunk if needed. Missing chunks read as air.
     pub fn get(&mut self, x: i32, y: i32, z: i32) -> StateId {
         let key = (x >> 4, z >> 4);

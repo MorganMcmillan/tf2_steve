@@ -77,7 +77,7 @@ impl Materials {
         for (name, def) in &self.used {
             let img = composite(assets, &def.layers);
             let class = alpha_class(&img);
-            write_vtf(&out.join(format!("materials/{name}.vtf")), &img, false)?;
+            write_vtf(&out.join(format!("materials/{name}.vtf")), &img, false, true)?;
             let mut params = vec![("$basetexture", name.clone())];
             match class {
                 Alpha::Opaque => {}
@@ -153,12 +153,15 @@ const VTF_FLAG_NOLOD: u32 = 0x0200;
 const VTF_FLAG_EIGHTBITALPHA: u32 = 0x2000;
 const IMAGE_FORMAT_BGRA8888: u32 = 12;
 
-/// Uncompressed BGRA8888 VTF 7.2, one mip level, point-sampled: the format of write_vtf in
-/// tools/extract_minecraft_assets.py.
-pub fn write_vtf(path: &Path, img: &RgbaImage, clamp: bool) -> io::Result<()> {
+/// Uncompressed BGRA8888 VTF 7.2, one mip level: the format of write_vtf in
+/// tools/extract_minecraft_assets.py. Point-sampled for pixel art, filtered for skybox faces.
+pub fn write_vtf(path: &Path, img: &RgbaImage, clamp: bool, point_sample: bool) -> io::Result<()> {
     let (w, h) = img.dimensions();
     assert!(w.is_power_of_two() && h.is_power_of_two(), "{}: {w}x{h} is not a power of two", path.display());
-    let mut flags = VTF_FLAG_POINTSAMPLE | VTF_FLAG_NOMIP | VTF_FLAG_NOLOD;
+    let mut flags = VTF_FLAG_NOMIP | VTF_FLAG_NOLOD;
+    if point_sample {
+        flags |= VTF_FLAG_POINTSAMPLE;
+    }
     if clamp {
         flags |= VTF_FLAG_CLAMPS | VTF_FLAG_CLAMPT;
     }
@@ -225,7 +228,7 @@ mod tests {
     fn vtf_header() {
         let dir = std::env::temp_dir().join("map_exporter_vtf_test");
         let p = dir.join("t.vtf");
-        write_vtf(&p, &RgbaImage::from_pixel(16, 16, Rgba([10, 20, 30, 255])), false).unwrap();
+        write_vtf(&p, &RgbaImage::from_pixel(16, 16, Rgba([10, 20, 30, 255])), false, true).unwrap();
         let b = std::fs::read(&p).unwrap();
         assert_eq!(b.len(), 80 + 16 * 16 * 4);
         assert_eq!(&b[..4], b"VTF\0");

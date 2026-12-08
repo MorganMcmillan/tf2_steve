@@ -12,6 +12,11 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
+eframe = { version = "0.38.0", features = ["wgpu"] }
+bytemuck = { version = "1.25.2", features = ["derive"] }
+pollster = "1.0.3"
+rfd = "0.18.0"
+glam = "0.34.3"
 
 [profile.dev]
 opt-level = 1

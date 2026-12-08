@@ -1,13 +1,16 @@
 mod assets;
 mod export;
+mod gui;
 mod materials;
 mod props;
+mod render;
 mod vmf;
 mod world;
 
 use std::path::PathBuf;
 
 const USAGE: &str = "\
+map_exporter [save folder]          opens the window
 map_exporter --world <save folder> --min x,y,z --max x,y,z --out <mod folder> [options]
 
 Exports the box between --min and --max (Minecraft block coordinates, inclusive) as
@@ -19,7 +22,8 @@ Options:
   --skybox-chunks <n>       chunks of terrain around the box in the 3D skybox (default 8, 0 for none)
   --keep-steve-blocks       keep wool, TNT, rails, ladders and fire as map geometry (default: left out)
   --sun <pitch>,<yaw>       sun angle in degrees (default 50,135)
-  --skyname <name>          2D skybox (default sky_tf2_04)";
+  --panorama <size>         2D skybox face size rendered from the terrain (default 1024, 0 for TF2's sky)
+  --panorama-chunks <n>     chunks beyond the 3D skybox drawn into the panorama (default 16)";
 
 fn parse3(s: &str) -> Result<[i32; 3], String> {
     let v: Vec<i32> = s.split(',').map(|c| c.trim().parse::<i32>()).collect::<Result<_, _>>().map_err(|e| format!("{s}: {e}"))?;
@@ -27,9 +31,17 @@ fn parse3(s: &str) -> Result<[i32; 3], String> {
 }
 
 fn run() -> Result<(), String> {
-    let mut args = std::env::args().skip(1);
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    // No arguments, or just a world folder: open the window.
+    match argv.as_slice() {
+        [] => return gui::run(None),
+        [w] if !w.starts_with('-') => return gui::run(Some(PathBuf::from(w))),
+        _ => {}
+    }
+    let mut args = argv.into_iter();
     let (mut world, mut min, mut max, mut out, mut name, mut jar) = (None, None, None, None, None, None);
-    let (mut skybox_chunks, mut strip, mut sun, mut skyname) = (8, true, (50.0, 135.0), "sky_tf2_04".to_string());
+    let (mut skybox_chunks, mut strip, mut sun) = (8, true, (50.0, 135.0));
+    let (mut panorama, mut panorama_chunks) = (1024u32, 16);
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} needs a value"));
         match a.as_str() {
@@ -46,7 +58,13 @@ fn run() -> Result<(), String> {
                 let (p, y) = v.split_once(',').ok_or("--sun: expected pitch,yaw")?;
                 sun = (p.trim().parse().map_err(|_| "--sun: bad pitch")?, y.trim().parse().map_err(|_| "--sun: bad yaw")?);
             }
-            "--skyname" => skyname = val()?,
+            "--panorama" => {
+                panorama = val()?.parse().map_err(|e| format!("--panorama: {e}"))?;
+                if panorama != 0 && !panorama.is_power_of_two() {
+                    return Err("--panorama must be a power of two".into());
+                }
+            }
+            "--panorama-chunks" => panorama_chunks = val()?.parse().map_err(|e| format!("--panorama-chunks: {e}"))?,
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -67,7 +85,8 @@ fn run() -> Result<(), String> {
         strip_steve_blocks: strip,
         sun_pitch: sun.0,
         sun_yaw: sun.1,
-        skyname,
+        panorama,
+        panorama_chunks,
     };
     let report = export::export(&settings, &|msg| eprintln!("{msg}..."))?;
     for (kind, at) in &report.steve_blocks {

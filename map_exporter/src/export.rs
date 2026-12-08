@@ -2,7 +2,7 @@
 //! terrain around it, water, lava and stair/slab ramps.
 
 use crate::assets::{Assets, Kind, Layer, Shape, BLOCK, DEFAULT_UV, DIRS, UP};
-use crate::materials::{Materials, Shader, NODRAW, PLAYERCLIP, SKYBOX, TRIGGER, WATER};
+use crate::materials::{self, Materials, Shader, NODRAW, PLAYERCLIP, SKYBOX, TRIGGER, WATER};
 use crate::props::{self, Quad};
 use crate::vmf::{dot, Entity, Side, Solid, Vmf, V3};
 use crate::world::{BlockState, StateId, World, AIR};
@@ -15,6 +15,8 @@ const MAX_COORD: i64 = 16384;
 const MAX_BRUSHES: usize = 8192;
 const MAX_BRUSHSIDES: usize = 65536;
 const MAX_TEXDATA: usize = 2048;
+/// Boxes at least this many blocks on every side stay world brushes (they block vis); smaller ones are func_detail.
+const OCCLUDER: i32 = 4;
 /// The 3D skybox's scale (sky_camera "scale").
 const SKY_SCALE: i64 = 16;
 
@@ -34,8 +36,10 @@ pub struct Settings {
     /// light_environment: degrees below the horizon and compass yaw.
     pub sun_pitch: f64,
     pub sun_yaw: f64,
-    /// 2D skybox name for worldspawn (the panorama's, once rendered).
-    pub skyname: String,
+    /// Panorama face size in pixels (a power of two); 0 keeps TF2's sky_tf2_04.
+    pub panorama: u32,
+    /// Chunks of terrain beyond the 3D skybox drawn into the panorama.
+    pub panorama_chunks: i32,
 }
 
 #[derive(Default, Debug)]
@@ -436,12 +440,18 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
         ],
     ));
     vmf.world_kv = vec![
-        ("skyname".into(), s.skyname.clone()),
+        ("skyname".into(), if s.panorama > 0 { format!("{}_mc", s.name) } else { "sky_tf2_04".into() }),
         ("maxpropscreenwidth".into(), "-1".into()),
         ("detailvbsp".into(), "detail.vbsp".into()),
         ("detailmaterial".into(), "detail/detailsprites".into()),
         ("comment".into(), format!("Exported from Minecraft; map origin is block {} {} {}", o[0], o[1], o[2])),
     ];
+
+    if s.panorama > 0 {
+        progress("Rendering the panorama");
+        let near = if s.skybox_chunks > 0 { s.skybox_chunks * 16 } else { 0 };
+        render_panorama(s, &mut world, &mut assets, (min, max), near, o)?;
+    }
 
     progress("Compiling props");
     let mut models = vec![];
@@ -472,6 +482,49 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
         report.warnings.push(format!("{} materials: VBSP's limit is {MAX_TEXDATA}.", report.materials));
     }
     Ok(report)
+}
+
+/// Renders the terrain beyond `near` blocks around the box from the box's centre into the six
+/// faces of the map's 2D skybox, materials/skybox/<name>_mc*.
+fn render_panorama(s: &Settings, world: &mut World, assets: &mut Assets, (min, max): ([i32; 3], [i32; 3]), near: i32, o: [i32; 3]) -> Result<(), String> {
+    use crate::render::{self, Atlas, Renderer};
+    let (device, queue) = render::headless()?;
+    let mut renderer = Renderer::new(&device);
+    let mut atlas = Atlas::default();
+    let mut shapes = vec![];
+    let far = near + s.panorama_chunks * 16;
+    let inside = |x: i32, z: i32, r: i32| x >= min[0] - r && x <= max[0] + r && z >= min[2] - r && z <= max[2] + r;
+    let skip = |x: i32, z: i32| inside(x, z, near);
+    let (c0, c1) = ([min[0] - far, min[2] - far].map(|c| c.div_euclid(16)), [max[0] + far, max[2] + far].map(|c| c.div_euclid(16)));
+    for cz in c0[1]..=c1[1] {
+        for cx in c0[0]..=c1[0] {
+            // A chunk wholly inside the near region has nothing to draw.
+            if skip(cx * 16, cz * 16) && skip(cx * 16 + 15, cz * 16 + 15) {
+                continue;
+            }
+            let mesh = render::mesh_chunk(world, &mut shapes, assets, &mut atlas, cx, cz, &skip);
+            renderer.upload(&device, &queue, &mut atlas.pending, (cx, cz), &mesh);
+        }
+        world.forget_rows_before(cz - 1);
+    }
+    let eye = glam::Vec3::new(o[0] as f32 + 0.5, o[1] as f32 + 0.5, o[2] as f32 + 0.5);
+    let fog_end = (far + (max[0] - min[0]).max(max[2] - min[2]) / 2) as f32;
+    for (suffix, f, _, u) in render::SKY_FACES {
+        let vp = render::face_view_proj(eye, render::source_to_mc(f), render::source_to_mc(u), fog_end * 2.0);
+        let mut enc = device.create_command_encoder(&Default::default());
+        renderer.draw(&device, &queue, &mut enc, [s.panorama; 2], vp, eye, fog_end);
+        queue.submit([enc.finish()]);
+        let img = renderer.read_back(&device, &queue);
+        let name = format!("skybox/{}_mc{suffix}", s.name);
+        materials::write_vtf(&s.out.join(format!("materials/{name}.vtf")), &img, true, false).map_err(|e| e.to_string())?;
+        materials::write_vmt(
+            &s.out.join(format!("materials/{name}.vmt")),
+            "UnlitGeneric",
+            &[("$basetexture", name.clone()), ("$nofog", "1".into()), ("$ignorez", "1".into())],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 fn fmt3(p: V3) -> String {
@@ -620,8 +673,8 @@ fn grid_pos(g: &Grid, i: usize) -> [i32; 3] {
     [i % g.size[0], i / (g.size[0] * g.size[2]), (i / g.size[0]) % g.size[2]]
 }
 
-/// Full cubes. Opaque ones merge into world brushes (boxes that show nothing are dropped: the
-/// shell already seals the map); glass merges the same way into `detail`. Leaves become props:
+/// Full cubes. Opaque ones merge into boxes (boxes that show nothing are dropped: the shell
+/// already seals the map); big boxes are world brushes, the rest and glass go in `detail`. Leaves become props:
 /// a forest's canopies would take thousands of brushes.
 /// shortcut: leaf props have no collision; give them a $collisionmodel if players should stand on trees.
 fn build_cubes(
@@ -650,7 +703,10 @@ fn build_cubes(
     }
     for (lo, hi, faces) in greedy_shown(r.grid.size, &shown) {
         if faces.iter().any(Option::is_some) {
-            world.push(box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&faces)));
+            let solid = box_solid(x, cell_units(r, lo), cell_units(r, hi), &ids.faces(&faces));
+            // Only big boxes split visleaves; small ones as world brushes make VVIS take hours.
+            let size = [0, 1, 2].map(|i| hi[i] - lo[i]);
+            if size.iter().all(|&s| s >= OCCLUDER) { world.push(solid) } else { detail.push(solid) }
         }
     }
     // Glass and leaves, merged the same way; a canopy shows only its outside.
