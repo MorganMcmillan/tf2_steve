@@ -141,6 +141,11 @@ impl Materials {
         }
     }
 
+    /// Whether a registered material's texture has partial alpha.
+    pub fn translucent(&self, assets: &mut Assets, name: &str) -> bool {
+        self.used.get(name).is_some_and(|d| alpha_class(&composite(assets, &d.layers)) == Alpha::Translucent)
+    }
+
     pub fn len(&self) -> usize {
         self.used.len()
     }

@@ -530,7 +530,9 @@ fn export_once(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> 
     progress("Compiling props");
     let mut models = vec![];
     for (kind, tiles) in prop_groups {
-        models.extend(props::split(&format!("{}_{kind}", s.name), tiles.into_values().collect()));
+        let mut cache: BTreeMap<String, bool> = BTreeMap::new();
+        let mut translucent = |m: &str| *cache.entry(m.to_string()).or_insert_with(|| mats.translucent(&mut assets, m));
+        models.extend(props::split(&format!("{}_{kind}", s.name), tiles.into_values().collect(), &mut translucent));
     }
     let (prop_ents, prop_warning) = props::write(&s.out, &s.name, &models).map_err(|e| e.to_string())?;
     vmf.entities.extend(prop_ents);

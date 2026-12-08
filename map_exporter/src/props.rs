@@ -46,21 +46,27 @@ pub struct Model {
 }
 
 /// Splits quads into models that fit studiomdl's limits, keeping each group's origin.
-pub fn split(name: &str, groups: Vec<(V3, Vec<Quad>)>) -> Vec<Model> {
+/// Translucent quads get models of their own: a model with any translucent material is drawn in the
+/// translucent pass whole, sorted by view depth without writing depth, so terrain in the same model
+/// could hide the water as the head turned.
+pub fn split(name: &str, groups: Vec<(V3, Vec<Quad>)>, translucent: &mut dyn FnMut(&str) -> bool) -> Vec<Model> {
     let mut models = vec![];
     for (origin, quads) in groups {
-        let mut cur: Vec<Quad> = vec![];
-        let mut mats = BTreeSet::new();
-        for q in quads {
-            if cur.len() >= MAX_QUADS || (!mats.contains(&q.mat) && mats.len() >= MAX_MATERIALS) {
-                models.push(Model { name: format!("{name}_{}", models.len()), origin, quads: std::mem::take(&mut cur) });
-                mats.clear();
+        let (clear, solid): (Vec<Quad>, Vec<Quad>) = quads.into_iter().partition(|q| translucent(&q.mat));
+        for quads in [solid, clear] {
+            let mut cur: Vec<Quad> = vec![];
+            let mut mats = BTreeSet::new();
+            for q in quads {
+                if cur.len() >= MAX_QUADS || (!mats.contains(&q.mat) && mats.len() >= MAX_MATERIALS) {
+                    models.push(Model { name: format!("{name}_{}", models.len()), origin, quads: std::mem::take(&mut cur) });
+                    mats.clear();
+                }
+                mats.insert(q.mat.clone());
+                cur.push(q);
             }
-            mats.insert(q.mat.clone());
-            cur.push(q);
-        }
-        if !cur.is_empty() {
-            models.push(Model { name: format!("{name}_{}", models.len()), origin, quads: cur });
+            if !cur.is_empty() {
+                models.push(Model { name: format!("{name}_{}", models.len()), origin, quads: cur });
+            }
         }
     }
     models
@@ -175,7 +181,7 @@ mod tests {
     #[test]
     fn splits_at_material_limit() {
         let quads = (0..40).map(|i| quad(&format!("m{i}"))).collect();
-        let models = split("sky", vec![([0.0; 3], quads)]);
+        let models = split("sky", vec![([0.0; 3], quads)], &mut |_| false);
         assert_eq!(models.iter().map(|m| m.quads.len()).collect::<Vec<_>>(), vec![32, 8]);
     }
 
