@@ -77,20 +77,28 @@ pub fn mesh_chunk(
     let water = [Layer { tex: "block/water_still".into(), tint: Some([0x3F, 0x76, 0xE4]) }];
     let lava = [Layer { tex: "block/lava_still".into(), tint: None }];
     // Per section: air is skipped, and solid rock only has faces on its outer layer.
-    let sections: Vec<(i32, SectionInfo)> = (-4..20).filter(|sy| sy * 16 + 15 >= min_y).map(|sy| (sy, world.section_info(cx, sy, cz))).collect();
+    let sections: Vec<(i32, SectionInfo)> = (-4..20).map(|sy| (sy, world.section_info(cx, sy, cz))).collect();
     for x in cx * 16..cx * 16 + 16 {
         for z in cz * 16..cz * 16 + 16 {
             if skip(x, z) {
                 continue;
             }
+            // Below `min_y` only terrain open to the sky is drawn; anything under an opaque block is a cave.
+            let covered_top = if min_y > -64 { top_opaque(world, shapes, assets, &sections, x, z) } else { i32::MIN };
             for &(sy, info) in &sections {
+                if sy * 16 + 15 < min_y && sy * 16 + 15 < covered_top {
+                    continue;
+                }
                 let solid_rock = match info {
                     SectionInfo::Air => continue,
                     SectionInfo::Uniform(id) => shape(world, shapes, assets, id).opaque,
                     SectionInfo::Mixed => false,
                 };
                 let edge_column = x & 15 == 0 || x & 15 == 15 || z & 15 == 0 || z & 15 == 15;
-                for y in (sy * 16).max(min_y)..sy * 16 + 16 {
+                for y in sy * 16..sy * 16 + 16 {
+                    if y < min_y && y < covered_top {
+                        continue;
+                    }
                     if solid_rock && !edge_column && y & 15 != 0 && y & 15 != 15 {
                         continue;
                     }
@@ -140,6 +148,29 @@ pub fn mesh_chunk(
     out
 }
 
+/// Height of the highest opaque block in a column, or i32::MIN if there is none.
+fn top_opaque(world: &mut World, shapes: &mut Vec<Arc<Shape>>, assets: &mut Assets, sections: &[(i32, SectionInfo)], x: i32, z: i32) -> i32 {
+    for &(sy, info) in sections.iter().rev() {
+        match info {
+            SectionInfo::Air => {}
+            SectionInfo::Uniform(id) => {
+                if shape(world, shapes, assets, id).opaque {
+                    return sy * 16 + 15;
+                }
+            }
+            SectionInfo::Mixed => {
+                for y in (sy * 16..sy * 16 + 16).rev() {
+                    let id = world.get(x, y, z);
+                    if id != 0 && shape(world, shapes, assets, id).opaque {
+                        return y;
+                    }
+                }
+            }
+        }
+    }
+    i32::MIN
+}
+
 pub struct Job {
     pub chunk: (i32, i32),
     pub min_y: i32,
@@ -156,6 +187,8 @@ pub struct Meshed {
 /// Worker threads that mesh chunks. Each has its own World and Assets (they cache and aren't
 /// shareable), and they share one Atlas so a texture has the same tile number in every mesh.
 pub struct Pool {
+    /// The culling height jobs must carry; workers drop queued jobs that carry another one.
+    pub cull: Arc<std::sync::atomic::AtomicI32>,
     pub jobs: std::sync::mpsc::Sender<Job>,
     pub done: std::sync::mpsc::Receiver<Meshed>,
 }
@@ -165,8 +198,9 @@ pub fn spawn_pool(world_dir: &std::path::Path, jar: &std::path::Path, threads: u
     let (tx, done) = std::sync::mpsc::channel::<Meshed>();
     let rx = Arc::new(Mutex::new(rx));
     let atlas = Arc::new(Mutex::new(Atlas::default()));
+    let cull = Arc::new(std::sync::atomic::AtomicI32::new(-64));
     for _ in 0..threads.max(1) {
-        let (rx, tx, atlas) = (rx.clone(), tx.clone(), atlas.clone());
+        let (rx, tx, atlas, cull) = (rx.clone(), tx.clone(), atlas.clone(), cull.clone());
         let (world_dir, jar) = (world_dir.to_path_buf(), jar.to_path_buf());
         std::thread::spawn(move || {
             let (world, assets) = (World::open(&world_dir), Assets::open(&jar));
@@ -177,6 +211,9 @@ pub fn spawn_pool(world_dir: &std::path::Path, jar: &std::path::Path, threads: u
             let mut shapes = vec![];
             loop {
                 let Ok(job) = rx.lock().unwrap().recv() else { return };
+                if job.min_y != cull.load(std::sync::atomic::Ordering::Relaxed) {
+                    continue;
+                }
                 let mesh = mesh_chunk(&mut world, &mut shapes, &mut assets, &atlas, job.chunk.0, job.chunk.1, job.min_y, &|_, _| false);
                 let tiles = std::mem::take(&mut atlas.lock().unwrap().pending);
                 if tx.send(Meshed { chunk: job.chunk, min_y: job.min_y, mesh, tiles }).is_err() {
@@ -185,7 +222,7 @@ pub fn spawn_pool(world_dir: &std::path::Path, jar: &std::path::Path, threads: u
             }
         });
     }
-    Pool { jobs, done }
+    Pool { cull, jobs, done }
 }
 
 fn shape(world: &World, shapes: &mut Vec<Arc<Shape>>, assets: &mut Assets, id: StateId) -> Arc<Shape> {
@@ -382,6 +419,12 @@ impl Renderer {
     }
 
     pub fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, pending: &mut Vec<(u32, RgbaImage)>, key: (i32, i32), mesh: &MeshData) {
+        self.upload_tiles(queue, pending);
+        self.upload_mesh(device, key, mesh);
+    }
+
+    /// Texture tiles must reach the GPU even when the mesh that carried them is thrown away.
+    pub fn upload_tiles(&mut self, queue: &wgpu::Queue, pending: &mut Vec<(u32, RgbaImage)>) {
         for (n, img) in pending.drain(..) {
             queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
@@ -395,6 +438,9 @@ impl Renderer {
                 wgpu::Extent3d { width: TILE, height: TILE, depth_or_array_layers: 1 },
             );
         }
+    }
+
+    fn upload_mesh(&mut self, device: &wgpu::Device, key: (i32, i32), mesh: &MeshData) {
         let buf = |v: &[Vertex]| {
             use wgpu::util::DeviceExt;
             let b = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {

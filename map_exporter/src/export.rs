@@ -40,6 +40,8 @@ pub struct Settings {
     pub panorama: u32,
     /// Chunks of terrain beyond the 3D skybox drawn into the panorama.
     pub panorama_chunks: i32,
+    /// In the background (3D skybox and panorama), terrain below this height is drawn only where it is open to the sky.
+    pub cull_below: i32,
 }
 
 #[derive(Default, Debug)]
@@ -412,7 +414,7 @@ pub fn export(s: &Settings, progress: &dyn Fn(&str)) -> Result<Report, String> {
         }
         let region = Region { grid, shapes: &shapes, states: &world.states };
         let mut sky_tiles = Tiles::new();
-        build_sky(&region, (min, max), &x_sky, &mut assets, &mut mats, &mut sky_tiles);
+        build_sky(&region, (min, max), s.cull_below, &x_sky, &mut assets, &mut mats, &mut sky_tiles);
         prop_groups.push(("sky", sky_tiles));
         let (lo, hi) = (
             region.grid.min.map(|c| c as i64 * BLOCK as i64),
@@ -502,7 +504,7 @@ fn render_panorama(s: &Settings, world: &mut World, assets: &mut Assets, (min, m
             if skip(cx * 16, cz * 16) && skip(cx * 16 + 15, cz * 16 + 15) {
                 continue;
             }
-            let mesh = render::mesh_chunk(world, &mut shapes, assets, &atlas, cx, cz, -64, &skip);
+            let mesh = render::mesh_chunk(world, &mut shapes, assets, &atlas, cx, cz, s.cull_below, &skip);
             renderer.upload(&device, &queue, &mut atlas.lock().unwrap().pending, (cx, cz), &mesh);
         }
         world.forget_rows_before(cz - 1);
@@ -876,12 +878,26 @@ fn build_ramps(r: &Region, x: &Xform, out: &mut Vec<Solid>) {
 /// The 1/16 miniature, as props: full cubes (glass and leaves as if solid) merged like the playable box,
 /// plus water and lava surfaces. Columns inside the playable box are left out so the miniature
 /// never shows through its walls.
-fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), x: &Xform, assets: &mut Assets, mats: &mut Materials, out: &mut Tiles) {
+fn build_sky(r: &Region, play: ([i32; 3], [i32; 3]), cull_below: i32, x: &Xform, assets: &mut Assets, mats: &mut Materials, out: &mut Tiles) {
     let in_play = |p: [i32; 3]| {
         let a = add(p, r.grid.min);
         (play.0[0]..=play.1[0]).contains(&a[0]) && (play.0[2]..=play.1[2]).contains(&a[2])
     };
-    let blocked = |p: [i32; 3]| r.shape(p).is_some_and(|s| s.full) || in_play(p);
+    // Below the culling height, air under a full block is a cave. Treating it as blocked keeps the sky
+    // from flooding into tunnels, so only terrain open to the sky is built there.
+    let mut covered = vec![false; r.grid.cells.len()];
+    for z in 0..r.grid.size[2] {
+        for x in 0..r.grid.size[0] {
+            let mut under = false;
+            for y in (0..r.grid.size[1]).rev() {
+                let i = r.grid.idx([x, y, z]).unwrap();
+                covered[i] = under;
+                under |= r.shapes[r.grid.cells[i] as usize].full;
+            }
+        }
+    }
+    let cave = |p: [i32; 3]| r.grid.idx(p).is_some_and(|i| covered[i]) && add(p, r.grid.min)[1] < cull_below;
+    let blocked = |p: [i32; 3]| r.shape(p).is_some_and(|s| s.full) || in_play(p) || cave(p);
     // Air reachable from the sky: caves underground are never seen, so their walls are not built.
     let open = reachable_from_top(&r.grid, blocked);
     // Outside the region counts as open, so the miniature's edge shows its cut face.

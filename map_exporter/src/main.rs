@@ -23,6 +23,7 @@ Options:
   --keep-steve-blocks       keep wool, TNT, rails, ladders and fire as map geometry (default: left out)
   --sun <pitch>,<yaw>       sun angle in degrees (default 50,135)
   --panorama <size>         2D skybox face size rendered from the terrain (default 1024, 0 for TF2's sky)
+  --cull-below <y>          below this height the background only keeps terrain open to the sky (default 48, -64 for none)
   --panorama-chunks <n>     chunks beyond the 3D skybox drawn into the panorama (default 16)";
 
 fn parse3(s: &str) -> Result<[i32; 3], String> {
@@ -34,10 +35,12 @@ fn parse3(s: &str) -> Result<[i32; 3], String> {
 fn bench_mesh(world: &std::path::Path) -> Result<(), String> {
     let threads = std::env::var("MESH_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
     let pool = render::spawn_pool(world, &assets::default_jar("26.3"), threads);
+    let min_y = std::env::var("MESH_MIN_Y").ok().and_then(|v| v.parse().ok()).unwrap_or(-64);
+    pool.cull.store(min_y, std::sync::atomic::Ordering::Relaxed);
     let start = std::time::Instant::now();
     for cz in -4..=4 {
         for cx in -4..=4 {
-            pool.jobs.send(render::Job { chunk: (cx, cz), min_y: std::env::var("MESH_MIN_Y").ok().and_then(|v| v.parse().ok()).unwrap_or(-64) }).map_err(|e| e.to_string())?;
+            pool.jobs.send(render::Job { chunk: (cx, cz), min_y }).map_err(|e| e.to_string())?;
         }
     }
     let mut quads = 0;
@@ -67,6 +70,7 @@ fn run() -> Result<(), String> {
     let (mut world, mut min, mut max, mut out, mut name, mut jar) = (None, None, None, None, None, None);
     let (mut skybox_chunks, mut strip, mut sun) = (8, true, (50.0, 135.0));
     let (mut panorama, mut panorama_chunks) = (1024u32, 16);
+    let mut cull_below = 48;
     while let Some(a) = args.next() {
         let mut val = || args.next().ok_or(format!("{a} needs a value"));
         match a.as_str() {
@@ -89,6 +93,7 @@ fn run() -> Result<(), String> {
                     return Err("--panorama must be a power of two".into());
                 }
             }
+            "--cull-below" => cull_below = val()?.parse().map_err(|e| format!("--cull-below: {e}"))?,
             "--panorama-chunks" => panorama_chunks = val()?.parse().map_err(|e| format!("--panorama-chunks: {e}"))?,
             "-h" | "--help" => {
                 println!("{USAGE}");
@@ -112,6 +117,7 @@ fn run() -> Result<(), String> {
         sun_yaw: sun.1,
         panorama,
         panorama_chunks,
+        cull_below,
     };
     let report = export::export(&settings, &|msg| eprintln!("{msg}..."))?;
     for (kind, at) in &report.steve_blocks {

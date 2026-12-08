@@ -85,6 +85,8 @@ pub struct App {
     view_chunks: i32,
     /// Typed into the teleport fields.
     teleport: [i32; 3],
+    /// The culling height the meshes were built with; the slider only applies on release.
+    applied_cull: i32,
     next_corner: usize,
     steve: BTreeMap<&'static str, Vec<[i32; 3]>>,
     checked_box: Option<([i32; 3], [i32; 3])>,
@@ -105,6 +107,7 @@ impl App {
             texture: None,
             view_chunks: 8,
             teleport: [0, 90, 0],
+            applied_cull: 48,
             next_corner: 0,
             steve: BTreeMap::new(),
             checked_box: None,
@@ -137,7 +140,10 @@ impl App {
                     }
                 }
                 self.world = Some(w);
-                self.mesher = Some(Mesher::start(&dir, &self.jar));
+                self.applied_cull = self.saved.cull_below;
+                let mesher = Mesher::start(&dir, &self.jar);
+                mesher.pool.cull.store(self.applied_cull, std::sync::atomic::Ordering::Relaxed);
+                self.mesher = Some(mesher);
                 if let Some(r) = &mut self.renderer {
                     r.meshes.clear();
                 }
@@ -244,11 +250,14 @@ impl App {
             return;
         }
         ui.add(egui::Slider::new(&mut self.view_chunks, 2..=24).text("view distance (chunks)"));
-        if ui.add(egui::Slider::new(&mut self.saved.cull_below, -64..=320).text("cave culling: hide below y")).changed() {
+        let slider = ui.add(egui::Slider::new(&mut self.saved.cull_below, -64..=320).text("cave culling: hide below y"));
+        if (slider.drag_stopped() || (slider.changed() && !slider.dragged())) && self.saved.cull_below != self.applied_cull {
+            self.applied_cull = self.saved.cull_below;
             if let Some(r) = &mut self.renderer {
                 r.meshes.clear();
             }
             if let Some(m) = &mut self.mesher {
+                m.pool.cull.store(self.applied_cull, std::sync::atomic::Ordering::Relaxed);
                 m.requested.clear();
             }
             self.save();
@@ -388,6 +397,7 @@ impl App {
             sun_yaw: s.sun_yaw,
             panorama: s.panorama,
             panorama_chunks: s.panorama_chunks,
+            cull_below: s.cull_below,
         };
         let (tx, rx) = channel();
         std::thread::spawn(move || {
@@ -440,12 +450,13 @@ impl App {
         let renderer = self.renderer.get_or_insert_with(|| Renderer::new(&rs.device));
         let mesher = self.mesher.as_mut().unwrap();
         // Take finished meshes, ask for missing ones nearest first, drop far ones.
-        let cull = self.saved.cull_below;
+        let cull = self.applied_cull;
         while let Ok(mut m) = mesher.pool.done.try_recv() {
             if m.min_y == cull {
                 renderer.upload(&rs.device, &rs.queue, &mut m.tiles, m.chunk, &m.mesh);
             } else {
                 // Meshed before the culling level changed; ask again.
+                renderer.upload_tiles(&rs.queue, &mut m.tiles);
                 mesher.requested.remove(&m.chunk);
             }
         }
