@@ -837,7 +837,7 @@ fn build_cubes(
         if !sh.full {
             continue;
         }
-        let f = *state_faces.entry(id).or_insert_with(|| cube_faces(assets, mats, sh, Shader::Lit).map(|f| ids.id(f)));
+        let f = *state_faces.entry(id).or_insert_with(|| cube_faces(assets, mats, sh, if light::emission(&r.states[id as usize]) > 0 { Shader::Unlit } else { Shader::Lit }).map(|f| ids.id(f)));
         let p = grid_pos(&r.grid, i);
         if sh.opaque {
             shown[i] = Some(std::array::from_fn(|d| (!opaque(add(p, DIRS[d]))).then_some(f[d])));
