@@ -558,7 +558,7 @@ impl eframe::App for App {
 pub fn run(world: Option<PathBuf>) -> Result<(), String> {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,
-        viewport: egui::ViewportBuilder::default().with_inner_size([1400.0, 850.0]).with_title("Minecraft → TF2 map exporter"),
+        viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 650.0]).with_title("Minecraft → TF2 map exporter"),
         ..Default::default()
     };
     eframe::run_native("map_exporter", options, Box::new(move |_| Ok(Box::new(App::new(world))))).map_err(|e| e.to_string())
