@@ -1,11 +1,12 @@
 //! The Overworld's sky at a given time of day, sampled from the game's own data: the `day` timeline
 //! and the Overworld dimension's base values, both read from the client jar.
 
+use glam::Vec3;
+use image::{Rgba, RgbaImage};
 use serde_json::Value;
 use std::io::Read;
 use std::path::Path;
 
-pub const PERIOD: f32 = 24000.0;
 
 /// Everything the sky render and the lighting need. Colours are RGBA in 0..1; angles in degrees.
 #[derive(Clone, Debug)]
@@ -114,6 +115,212 @@ impl SkyState {
     }
 }
 
+const MOON_PHASES: [&str; 8] = ["full_moon", "waning_gibbous", "third_quarter", "waning_crescent", "new_moon", "waxing_crescent", "first_quarter", "waxing_gibbous"];
+
+fn png(jar: &Path, name: &str) -> Result<RgbaImage, String> {
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(jar).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut bytes = vec![];
+    zip.by_name(name).map_err(|e| format!("{name}: {e}"))?.read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(image::load_from_memory(&bytes).map_err(|e| format!("{name}: {e}"))?.to_rgba8())
+}
+
+/// java.util.Random, which the game's star field is seeded with.
+struct JavaRandom(u64);
+impl JavaRandom {
+    fn new(seed: u64) -> Self {
+        JavaRandom((seed ^ 0x5DEECE66D) & ((1 << 48) - 1))
+    }
+    fn next(&mut self, bits: u32) -> u64 {
+        self.0 = (self.0.wrapping_mul(0x5DEECE66D).wrapping_add(0xB)) & ((1 << 48) - 1);
+        self.0 >> (48 - bits)
+    }
+    fn float(&mut self) -> f32 {
+        self.next(24) as f32 / (1 << 24) as f32
+    }
+    fn double(&mut self) -> f64 {
+        ((self.next(26) << 27) + self.next(27)) as f64 / (1u64 << 53) as f64
+    }
+}
+
+/// The sky as the game draws it, ready to be sampled along any direction.
+pub struct SkyArt {
+    pub state: SkyState,
+    sun: RgbaImage,
+    moon: RgbaImage,
+    clouds: Option<RgbaImage>,
+    /// (unit direction, half-size in radians) of each star, before the star field's rotation.
+    stars: Vec<(Vec3, f32)>,
+    /// Eye position in Minecraft coordinates, for the clouds' parallax.
+    eye: Vec3,
+}
+
+/// Minecraft (x east, y up, z south) direction of a body at `angle` degrees on the sun's arc.
+fn arc(angle: f32) -> (Vec3, Vec3, Vec3) {
+    let (s, c) = angle.to_radians().sin_cos();
+    // Direction, then the quad's local x and z axes (see SkyRenderer.renderSunMoonAndStars).
+    (Vec3::new(-s, c, 0.0), Vec3::Z, Vec3::new(-c, -s, 0.0))
+}
+
+impl SkyArt {
+    /// `moon_phase` 0..8 in the game's order (full moon first). `eye` is where the panorama is seen from.
+    pub fn new(jar: &Path, state: SkyState, moon_phase: usize, clouds: bool, eye: Vec3) -> Result<SkyArt, String> {
+        let mut rng = JavaRandom::new(10842);
+        let mut stars = vec![];
+        for _ in 0..1500 {
+            let v = Vec3::new(rng.float() * 2.0 - 1.0, rng.float() * 2.0 - 1.0, rng.float() * 2.0 - 1.0);
+            let size = 0.15 + rng.float() * 0.1;
+            let l = v.length_squared();
+            if l > 0.010000001 && l < 1.0 {
+                rng.double(); // the star's roll, which a point doesn't need
+                stars.push((v.normalize(), size / 100.0));
+            }
+        }
+        let base = "assets/minecraft/textures/environment/";
+        Ok(SkyArt {
+            sun: png(jar, &format!("{base}celestial/sun.png"))?,
+            moon: png(jar, &format!("{base}celestial/moon/{}.png", MOON_PHASES[moon_phase % 8]))?,
+            clouds: if clouds { Some(png(jar, &format!("{base}clouds.png"))?) } else { None },
+            stars,
+            state,
+            eye,
+        })
+    }
+
+    /// The sky colour (before terrain) along unit direction `d` (Minecraft axes).
+    pub fn colour(&self, d: Vec3) -> [f32; 3] {
+        let st = &self.state;
+        let t = (d.y / 0.45).clamp(0.0, 1.0);
+        let t = t * t * (3.0 - 2.0 * t);
+        let mut c = [0, 1, 2].map(|i| st.fog[i] + (st.sky[i] - st.fog[i]) * t);
+        let over = |c: &mut [f32; 3], rgb: [f32; 3], a: f32| (0..3).for_each(|i| c[i] += (rgb[i] - c[i]) * a.clamp(0.0, 1.0));
+
+        if st.sunrise[3] > 0.001 {
+            over(&mut c, [st.sunrise[0], st.sunrise[1], st.sunrise[2]], st.sunrise[3] * self.glow(d));
+        }
+        if st.star_brightness > 0.0 {
+            let a = rotate_arc_inv(d, st.star_angle);
+            if self.stars.iter().any(|(p, r)| p.dot(a) > 1.0 - r * r) {
+                over(&mut c, [1.0; 3], st.star_brightness * 2.0);
+            }
+        }
+        for (angle, img, half, add) in [(st.sun_angle, &self.sun, 30.0, true), (st.moon_angle, &self.moon, 20.0, true)] {
+            let (n, ux, uz) = arc(angle);
+            let k = d.dot(n);
+            if k > 0.1 {
+                let hit = d * (100.0 / k) - n * 100.0;
+                let (lx, lz) = (hit.dot(ux) / half, hit.dot(uz) / half);
+                if lx.abs() < 1.0 && lz.abs() < 1.0 {
+                    let p = img.get_pixel(
+                        (((1.0 - lx) / 2.0 * img.width() as f32) as u32).min(img.width() - 1),
+                        (((1.0 - lz) / 2.0 * img.height() as f32) as u32).min(img.height() - 1),
+                    );
+                    let a = p[3] as f32 / 255.0;
+                    for i in 0..3 {
+                        c[i] = if add { c[i] + p[i] as f32 / 255.0 * a } else { c[i] };
+                    }
+                }
+            }
+        }
+        if let Some(clouds) = &self.clouds {
+            if let Some((rgb, a)) = self.cloud(clouds, d) {
+                over(&mut c, rgb, a);
+            }
+        }
+        c
+    }
+
+    /// Strength (0..1) of the sunrise/sunset fan along `d`: 1 at the fan's centre on the horizon.
+    fn glow(&self, d: Vec3) -> f32 {
+        let a = self.state.sun_angle;
+        let side = if a.to_radians().sin() < 0.0 { 1.0 } else { -1.0 };
+        let alpha = self.state.sunrise[3];
+        let centre = Vec3::new(100.0 * side, 0.0, 0.0);
+        // Ring: x = side*-120c.. mirrors SkyRenderer.renderSunriseAndSunset (alpha scales the fan's height).
+        let ring = |i: usize| {
+            let t = i as f32 * std::f32::consts::TAU / 16.0;
+            let (s, c) = t.sin_cos();
+            Vec3::new(side * -120.0 * c, 40.0 * c * alpha, 120.0 * s)
+        };
+        let mut best = 0.0f32;
+        for i in 0..16 {
+            let (b, c) = (ring(i), ring(i + 1));
+            // Möller–Trumbore from the origin along d.
+            let (e1, e2) = (b - centre, c - centre);
+            let p = d.cross(e2);
+            let det = e1.dot(p);
+            if det.abs() < 1e-6 {
+                continue;
+            }
+            let s = -centre;
+            let u = s.dot(p) / det;
+            let q = s.cross(e1);
+            let v = d.dot(q) / det;
+            let dist = e2.dot(q) / det;
+            if u >= 0.0 && v >= 0.0 && u + v <= 1.0 && dist > 0.0 {
+                best = best.max(1.0 - u - v);
+            }
+        }
+        best
+    }
+
+    /// Cloud colour and opacity seen along `d`, from a layer of 12-block cells 4 thick.
+    fn cloud(&self, img: &RgbaImage, d: Vec3) -> Option<([f32; 3], f32)> {
+        let bottom = self.state.cloud_height;
+        let top = bottom + 4.0;
+        // The face we look at: the underside from below, the top from above.
+        let (plane, shade) = if self.eye.y < bottom {
+            (bottom, 0.7)
+        } else if self.eye.y > top {
+            (top, 1.0)
+        } else {
+            return None;
+        };
+        if d.y.abs() < 1e-4 {
+            return None;
+        }
+        let t = (plane - self.eye.y) / d.y;
+        if t <= 0.0 {
+            return None;
+        }
+        let (x, z) = (self.eye.x + d.x * t, self.eye.z + d.z * t);
+        let dist = (d.x * d.x + d.z * d.z).sqrt() * t;
+        let (w, h) = (img.width() as i64, img.height() as i64);
+        let p: Rgba<u8> = *img.get_pixel(((x / 12.0).floor() as i64).rem_euclid(w) as u32, ((z / 12.0).floor() as i64).rem_euclid(h) as u32);
+        if p[3] == 0 {
+            return None;
+        }
+        // Thin out with distance so the layer melts into the haze instead of ending at a line.
+        let f = ((dist - 1500.0) / 2500.0).clamp(0.0, 1.0);
+        let c = self.state.cloud;
+        let a = c[3] * 0.8 * (1.0 - f);
+        let fog = self.state.fog;
+        Some(([0, 1, 2].map(|i| c[i] * shade + (fog[i] - c[i] * shade) * f), a))
+    }
+
+    /// One 90-degree cube face. `fwd`, `right` and `up` are Source axes, as in `render::SKY_FACES`.
+    pub fn face(&self, fwd: [f32; 3], right: [f32; 3], up: [f32; 3], size: u32) -> RgbaImage {
+        let to_mc = |v: [f32; 3]| Vec3::new(v[0], v[2], -v[1]);
+        let (f, r, u) = (to_mc(fwd), to_mc(right), to_mc(up));
+        let mut img = RgbaImage::new(size, size);
+        for y in 0..size {
+            for x in 0..size {
+                let a = 2.0 * (x as f32 + 0.5) / size as f32 - 1.0;
+                let b = 1.0 - 2.0 * (y as f32 + 0.5) / size as f32;
+                let c = self.colour((f + r * a + u * b).normalize());
+                img.put_pixel(x, y, Rgba([c[0], c[1], c[2], 1.0].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)));
+            }
+        }
+        img
+    }
+}
+
+fn rotate_arc_inv(v: Vec3, angle: f32) -> Vec3 {
+    // Inverse of rotate_arc, to bring a view direction into the star field's frame.
+    let v = Vec3::new(v.z, v.y, -v.x);
+    let (s, c) = angle.to_radians().sin_cos();
+    Vec3::new(v.x, v.y * c + v.z * s, -v.y * s + v.z * c)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +359,34 @@ mod tests {
         assert!(s.sunrise[3] > 0.1);
         let noon = at(6000.0);
         assert!(noon.sunrise[3] < 0.01);
+    }
+
+    fn art(t: f32, phase: usize) -> SkyArt {
+        let jar = crate::assets::default_jar("26.3");
+        SkyArt::new(&jar, SkyState::at(&jar, t).unwrap(), phase, true, Vec3::new(0.0, 64.0, 0.0)).unwrap()
+    }
+
+    #[test]
+    fn the_sun_is_overhead_at_noon_and_the_moon_at_midnight() {
+        let day = art(6000.0, 0);
+        assert!(day.colour(Vec3::Y).iter().all(|c| *c > 0.9), "{:?}", day.colour(Vec3::Y));
+        let night = art(18000.0, 0);
+        let moon = night.colour(Vec3::Y);
+        assert!(moon.iter().any(|c| *c > 0.3), "{moon:?}");
+        let new = art(18000.0, 4).colour(Vec3::Y);
+        assert!(new.iter().all(|c| *c < 0.2), "{new:?}");
+    }
+
+    /// Writes the six faces of a sky to $SKY_PREVIEW/<name>_<face>.png; run with --ignored.
+    #[test]
+    #[ignore]
+    fn preview() {
+        let dir = std::env::var("SKY_PREVIEW").unwrap();
+        let tick: f32 = std::env::var("SKY_TICK").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+        let a = art(tick, 0);
+        for (name, f, r, u) in crate::render::SKY_FACES {
+            a.face(f, r, u, 256).save(format!("{dir}/{tick}_{name}.png")).unwrap();
+        }
     }
 
     #[test]
