@@ -1,0 +1,298 @@
+//! Reads block states from a Minecraft 26.3 world.
+//! Format from decompiled-26.3: RegionFile, RegionFileVersion, SerializableChunkData, PalettedContainer, Strategy.
+
+use serde::Deserialize;
+use std::collections::{BTreeMap, HashMap};
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+pub type StateId = u16;
+/// Air, cave_air and void_air all map here.
+pub const AIR: StateId = 0;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct BlockState {
+    /// Without the "minecraft:" namespace.
+    pub name: String,
+    pub props: BTreeMap<String, String>,
+}
+
+impl BlockState {
+    pub fn prop(&self, key: &str) -> Option<&str> {
+        self.props.get(key).map(String::as_str)
+    }
+}
+
+enum Section {
+    Uniform(StateId),
+    Packed(Box<[StateId; 4096]>),
+}
+
+#[derive(Default)]
+struct Chunk {
+    sections: HashMap<i32, Section>,
+}
+
+pub struct World {
+    region_dir: PathBuf,
+    pub states: Vec<BlockState>,
+    state_ids: HashMap<BlockState, StateId>,
+    /// None = not generated (or not fully generated): reads as air.
+    chunks: HashMap<(i32, i32), Option<Chunk>>,
+}
+
+impl World {
+    /// `world` is the save folder (the one holding level.dat).
+    pub fn open(world: &Path) -> io::Result<World> {
+        // 26.3 keeps each dimension under dimensions/<namespace>/<path> (DimensionType.getStorageFolder).
+        let candidates = [world.join("dimensions/minecraft/overworld/region"), world.join("region")];
+        let region_dir = candidates
+            .iter()
+            .find(|p| p.is_dir())
+            .cloned()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no Overworld region folder in {}", world.display())))?;
+        let air = BlockState { name: "air".into(), props: BTreeMap::new() };
+        Ok(World { region_dir, states: vec![air.clone()], state_ids: HashMap::from([(air, AIR)]), chunks: HashMap::new() })
+    }
+
+    pub fn state(&self, id: StateId) -> &BlockState {
+        &self.states[id as usize]
+    }
+
+    fn intern(&mut self, name: &str, props: BTreeMap<String, String>) -> StateId {
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        if matches!(name, "air" | "cave_air" | "void_air") {
+            return AIR;
+        }
+        let state = BlockState { name: name.to_string(), props };
+        if let Some(&id) = self.state_ids.get(&state) {
+            return id;
+        }
+        let id = StateId::try_from(self.states.len()).expect("more than 65535 distinct block states");
+        self.states.push(state.clone());
+        self.state_ids.insert(state, id);
+        id
+    }
+
+    /// The block at (x, y, z), loading its chunk if needed. Missing chunks read as air.
+    pub fn get(&mut self, x: i32, y: i32, z: i32) -> StateId {
+        let key = (x >> 4, z >> 4);
+        if !self.chunks.contains_key(&key) {
+            let chunk = match self.load_chunk(key.0, key.1) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("warning: chunk {},{} unreadable, treated as empty: {e}", key.0, key.1);
+                    None
+                }
+            };
+            self.chunks.insert(key, chunk);
+        }
+        let Some(Some(chunk)) = self.chunks.get(&key) else { return AIR };
+        match chunk.sections.get(&(y >> 4)) {
+            None => AIR,
+            Some(Section::Uniform(id)) => *id,
+            Some(Section::Packed(ids)) => ids[(((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize],
+        }
+    }
+
+    /// Whether the chunk holding block (x, z) exists and is fully generated.
+    pub fn has_chunk(&mut self, cx: i32, cz: i32) -> bool {
+        self.get(cx * 16, 0, cz * 16);
+        matches!(self.chunks.get(&(cx, cz)), Some(Some(_)))
+    }
+
+    fn load_chunk(&mut self, cx: i32, cz: i32) -> io::Result<Option<Chunk>> {
+        let Some(bytes) = read_chunk_nbt(&self.region_dir, cx, cz)? else { return Ok(None) };
+        let nbt: ChunkNbt = fastnbt::from_bytes(&bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+        // Proto-chunks at the edge of generation are missing features and surface blocks.
+        if nbt.status.as_deref().map_or(true, |s| s.trim_start_matches("minecraft:") != "full") {
+            return Ok(None);
+        }
+        let mut chunk = Chunk::default();
+        for s in nbt.sections {
+            let Some(bs) = s.block_states else { continue };
+            let palette: Vec<StateId> = bs.palette.into_iter().map(|p| self.intern(&p.name, p.props)).collect();
+            let section = if palette.len() == 1 {
+                Section::Uniform(palette[0])
+            } else {
+                let data = bs.data.ok_or_else(|| bad("section has a palette but no data"))?;
+                let idx = unpack_indices(palette.len(), &data).map_err(bad)?;
+                let mut ids = Box::new([AIR; 4096]);
+                for (o, i) in ids.iter_mut().zip(idx) {
+                    *o = palette[i as usize];
+                }
+                Section::Packed(ids)
+            };
+            chunk.sections.insert(s.y as i32, section);
+        }
+        Ok(Some(chunk))
+    }
+}
+
+fn bad(msg: impl ToString) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, msg.to_string())
+}
+
+#[derive(Deserialize)]
+struct ChunkNbt {
+    #[serde(rename = "Status")]
+    status: Option<String>,
+    #[serde(default)]
+    sections: Vec<SectionNbt>,
+}
+
+#[derive(Deserialize)]
+struct SectionNbt {
+    #[serde(rename = "Y")]
+    y: i8,
+    block_states: Option<PalettedNbt>,
+}
+
+#[derive(Deserialize)]
+struct PalettedNbt {
+    palette: Vec<StateNbt>,
+    data: Option<fastnbt::LongArray>,
+}
+
+#[derive(Deserialize)]
+struct StateNbt {
+    #[serde(rename = "Name")]
+    name: String,
+    #[serde(rename = "Properties", default)]
+    props: BTreeMap<String, String>,
+}
+
+/// Bits per entry on disk: Strategy.createForBlockStates via getConfigurationForPaletteSize.
+fn bits_on_disk(palette_len: usize) -> u32 {
+    if palette_len <= 1 {
+        0
+    } else {
+        (usize::BITS - (palette_len - 1).leading_zeros()).max(4)
+    }
+}
+
+/// SimpleBitStorage: values never straddle longs; low bits first.
+fn unpack_indices(palette_len: usize, data: &[i64]) -> Result<Vec<u16>, String> {
+    let bits = bits_on_disk(palette_len);
+    let per_long = (64 / bits) as usize;
+    let need = 4096usize.div_ceil(per_long);
+    if data.len() != need {
+        return Err(format!("expected {need} longs for {bits} bits, got {}", data.len()));
+    }
+    let mask = (1u64 << bits) - 1;
+    (0..4096)
+        .map(|i| {
+            let v = (data[i / per_long] as u64 >> ((i % per_long) as u32 * bits)) & mask;
+            if (v as usize) < palette_len { Ok(v as u16) } else { Err(format!("palette index {v} out of {palette_len}")) }
+        })
+        .collect()
+}
+
+/// The decompressed NBT of chunk (cx, cz), or None if it was never saved.
+fn read_chunk_nbt(region_dir: &Path, cx: i32, cz: i32) -> io::Result<Option<Vec<u8>>> {
+    let path = region_dir.join(format!("r.{}.{}.mca", cx >> 5, cz >> 5));
+    let mut f = match File::open(&path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let mut word = [0u8; 4];
+    f.seek(SeekFrom::Start((((cx & 31) + (cz & 31) * 32) * 4) as u64))?;
+    f.read_exact(&mut word)?;
+    let offset = u32::from_be_bytes(word);
+    if offset == 0 {
+        return Ok(None);
+    }
+    let (sector, count) = ((offset >> 8) as u64, (offset & 0xFF) as usize);
+    f.seek(SeekFrom::Start(sector * 4096))?;
+    let mut buf = vec![0u8; count * 4096];
+    let n = f.read(&mut buf)?;
+    buf.truncate(n);
+    if buf.len() < 5 {
+        return Err(bad("chunk header truncated"));
+    }
+    let length = u32::from_be_bytes(buf[0..4].try_into().unwrap()) as usize;
+    if length == 0 {
+        return Ok(None);
+    }
+    let version = buf[4];
+    let stream: Vec<u8> = if version & 0x80 != 0 {
+        std::fs::read(region_dir.join(format!("c.{cx}.{cz}.mcc")))?
+    } else {
+        buf.get(5..4 + length).ok_or_else(|| bad("chunk stream truncated"))?.to_vec()
+    };
+    decompress(version & 0x7F, &stream).map(Some)
+}
+
+fn decompress(version: u8, data: &[u8]) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    match version {
+        1 => {
+            flate2::read::GzDecoder::new(data).read_to_end(&mut out)?;
+        }
+        2 => {
+            flate2::read::ZlibDecoder::new(data).read_to_end(&mut out)?;
+        }
+        3 => out = data.to_vec(),
+        4 => out = lz4_block_stream(data)?,
+        v => return Err(bad(format!("unsupported chunk compression {v}"))),
+    }
+    Ok(out)
+}
+
+/// net.jpountz LZ4BlockInputStream: repeated "LZ4Block" + token + LE compressed len + LE raw len + checksum + payload.
+fn lz4_block_stream(mut data: &[u8]) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    while !data.is_empty() {
+        if data.len() < 21 || &data[..8] != b"LZ4Block" {
+            return Err(bad("bad LZ4Block header"));
+        }
+        let method = data[8] & 0xF0;
+        let clen = u32::from_le_bytes(data[9..13].try_into().unwrap()) as usize;
+        let rlen = u32::from_le_bytes(data[13..17].try_into().unwrap()) as usize;
+        let payload = data.get(21..21 + clen).ok_or_else(|| bad("LZ4Block truncated"))?;
+        match method {
+            0x10 => out.extend_from_slice(payload),
+            0x20 => out.extend(lz4_flex::block::decompress(payload, rlen).map_err(bad)?),
+            m => return Err(bad(format!("unknown LZ4Block method {m:#x}"))),
+        }
+        data = &data[21 + clen..];
+        if rlen == 0 {
+            break; // end marker
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bits() {
+        assert_eq!([1, 2, 16, 17, 32, 33, 256, 257].map(bits_on_disk), [0, 4, 4, 5, 5, 6, 8, 9]);
+    }
+
+    #[test]
+    fn unpack_4_bits() {
+        // 16 values per long, entry 0 in the low nibble.
+        let data = vec![0xFEDC_BA98_7654_3210u64 as i64; 256];
+        let idx = unpack_indices(16, &data).unwrap();
+        assert_eq!(&idx[..17], &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0]);
+    }
+
+    #[test]
+    fn unpack_5_bits_padding() {
+        // 12 values per long; the top 4 bits are padding.
+        let mut long = 0u64;
+        for i in 0..12u64 {
+            long |= (i + 5) << (i * 5);
+        }
+        let data = vec![long as i64; 342];
+        let idx = unpack_indices(17, &data).unwrap();
+        assert_eq!(idx[11], 16);
+        assert_eq!(idx[12], 5);
+        assert!(unpack_indices(17, &data[..341]).is_err());
+    }
+}
