@@ -194,6 +194,12 @@ SOUND_EVENTS = [
     "entity.player.hurt",
     "entity.player.death",
     "entity.ender_pearl.throw",
+    # The mace and wind charge (1.21+; older versions lack them and the items stay without icons or sounds).
+    "item.mace.smash_air",
+    "item.mace.smash_ground",
+    "item.mace.smash_ground_heavy",
+    "entity.wind_charge.throw",
+    "entity.wind_charge.wind_burst",
     "entity.enderman.teleport",
     "entity.ghast.shoot",
     # Steve's mobs (spawn eggs; steve_mob_server.cpp plays Steve.entity.<mob>.<event>).
@@ -776,6 +782,8 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         # The Crafter's alternate melee weapons. Versions before 1.16 have no netherite hoe: it is the diamond hoe in purple.
         ("diamond_axe", ["diamond_axe"], True), ("diamond_pickaxe", ["diamond_pickaxe"], True),
         ("netherite_hoe", ["netherite_hoe", "diamond_hoe"], True),
+        # 1.21+: the mace (melee) and wind charge (secondary).
+        ("mace", ["mace"], True), ("wind_charge", ["wind_charge"], True),
     )
     sprite_imgs = {}
     for icon, names, vgui in ITEM_SPRITES:
@@ -980,7 +988,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     # Backpack icons for Steve's TF2 items (scripts/items/items_steve.txt, image_inventory
     # "backpack/steve/<name>"), shown by TF2's loadout screen and item picker: the item sprite or
     # block icon scaled up without smoothing, 128x128 plus the 512x512 "_large" variant.
-    backpack = {name: sprite_imgs.get(name) for name in ("bow", "crossbow", "ender_pearl", "fishing_rod", "sword", "diamond_axe", "diamond_pickaxe", "netherite_hoe")}
+    backpack = {name: sprite_imgs.get(name) for name in ("bow", "crossbow", "ender_pearl", "fishing_rod", "sword", "diamond_axe", "diamond_pickaxe", "netherite_hoe", "mace", "wind_charge")}
     backpack["fire_charge_red"] = dict(team_sprites).get("fire_charge_red")
     backpack["tnt_side"] = iso_icons.get("tnt_side")
     backpack["wool"] = iso_icons.get("red_wool")
