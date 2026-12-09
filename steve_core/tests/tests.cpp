@@ -1189,6 +1189,24 @@ static void testHud() {
     CHECK(near(hud::meleeRechargeTicks(kDiamondAxe.attackSpeed), 19.5) && near(hud::meleeRechargeTicks(kNetheriteHoe.attackSpeed), 4.5));
     CHECK(near(hud::swordStrength(0.0f, 19.5f), 1.0) && near(hud::swordStrength(1.0f, 19.5f), 0.5 / 20.0));
     CHECK(kDiamondAxe.damage > kSword.damage && kDiamondPickaxe.damage < kSword.damage);
+    // Mace: attack speed 0.6 is a 33-tick swing (32.8 with the +0.5).
+    CHECK(near(hud::meleeRechargeTicks(kMace.attackSpeed), 20.0 / 0.6 - 0.5, 1e-4) && kMace.damage == 6.0f);
+    // Mace smash bonus (MaceItem.getAttackDamageBonus): none up to 1.5 blocks, then 4 a block, 2 a block past 3, 1 past 8.
+    CHECK(!maceCanSmash(1.5f) && maceCanSmash(1.6f) && maceSmashBonus(1.5f) == 0.0f);
+    CHECK(near(maceSmashBonus(2.0f), 8.0) && near(maceSmashBonus(3.0f), 12.0) && near(maceSmashBonus(8.0f), 22.0) && near(maceSmashBonus(10.0f), 24.0));
+    // Mace knockback: (3.5 - d) * 0.7, doubled past 5 blocks of fall, none beyond 3.5 blocks.
+    CHECK(near(maceKnockback(0.0f, 2.0f), 2.45) && near(maceKnockback(0.0f, 6.0f), 4.9) && maceKnockback(4.0f, 2.0f) == 0.0f);
+    // Wind knockback: full at the centre, half at the radius, none at twice the radius.
+    CHECK(near(windKnockback(0.0f, kWindChargeRadius, kWindChargeKnockback), 1.22) && near(windKnockback(1.2f, 1.2f, 1.0f), 0.5) &&
+          windKnockback(2.4f, 1.2f, 1.0f) == 0.0f && windKnockback(5.0f, 1.2f, 1.0f) == 0.0f);
+    CHECK(near(windKnockback(0.0f, kWindBurstRadius, kWindBurstKnockback[0]), 1.2) && near(windKnockback(3.5f, kWindBurstRadius, 2.0f), 1.0));
+    {
+        // A wind charge flies at 1.5 blocks a tick (give or take its inaccuracy) and does not slow or fall.
+        JavaRandom wr(5);
+        FireballState wc = windChargeLaunch(0.0f, 0.0f, Vec3d{0, 0, 0}, Vec3d{0, 0, 0}, true, 3, BlockOwner{3, 1}, wr);
+        const double speed = std::sqrt(wc.delta.x * wc.delta.x + wc.delta.y * wc.delta.y + wc.delta.z * wc.delta.z);
+        CHECK(std::fabs(speed - 1.5) < 0.1 && wc.inertia == 1.0f && wc.power.x == 0.0 && wc.ownerId == 3);
+    }
 
     const auto full = hud::fromTf2Health(150, 150);
     CHECK(full.health == 20 && full.absorption == 0);

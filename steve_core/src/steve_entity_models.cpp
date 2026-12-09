@@ -777,6 +777,8 @@ const char* spriteMaskName(Texture t) {
         case Texture::ItemDiamondAxe: return "diamond_axe";
         case Texture::ItemDiamondPickaxe: return "diamond_pickaxe";
         case Texture::ItemNetheriteHoe: return "netherite_hoe";
+        case Texture::ItemMace: return "mace";
+        case Texture::ItemWindCharge: return "wind_charge";
         case Texture::ItemGhastSpawnEgg: return "ghast_spawn_egg";
         case Texture::ItemWitherSummon: return "wither_summon";
         case Texture::ItemLead: return "lead";
@@ -868,6 +870,8 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
         case HeldItem::DiamondAxe: appendSprite(Texture::ItemDiamondAxe, quads); break;
         case HeldItem::DiamondPickaxe: appendSprite(Texture::ItemDiamondPickaxe, quads); break;
         case HeldItem::NetheriteHoe: appendSprite(Texture::ItemNetheriteHoe, quads); break;
+        case HeldItem::Mace: appendSprite(Texture::ItemMace, quads); break;
+        case HeldItem::WindCharge: appendSprite(Texture::ItemWindCharge, quads); break;
         case HeldItem::EnderPearl: appendSprite(Texture::ItemEnderPearl, quads); break;
         case HeldItem::FireCharge: appendSprite(fireChargeTexture(teamColor), quads); break;
         case HeldItem::SpawnEggZombie: appendSprite(Texture::ItemZombieSpawnEgg, quads); break;

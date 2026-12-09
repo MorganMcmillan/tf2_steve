@@ -239,6 +239,36 @@ FireballState mobFireballLaunch(const Vec3d& from, const Vec3d& toward, int owne
     return f;
 }
 
+float maceSmashBonus(float fall) {
+    if (!maceCanSmash(fall)) return 0.0f;
+    if (fall <= 3.0f) return 4.0f * fall;
+    if (fall <= 8.0f) return 12.0f + 2.0f * (fall - 3.0f);
+    return 22.0f + (fall - 8.0f);
+}
+
+float maceKnockback(float distance, float fall) {
+    const float power = (kMaceKnockbackRadius - distance) * kMaceKnockbackPower * (fall > kMaceHeavyFallThreshold ? 2.0f : 1.0f);
+    return power > 0.0f ? power : 0.0f;
+}
+
+float windKnockback(float distance, float radius, float multiplier) {
+    const float k = 1.0f - distance / (2.0f * radius);
+    return k > 0.0f ? k * multiplier : 0.0f;
+}
+
+FireballState windChargeLaunch(float pitchDeg, float yawDeg, const Vec3d& eyePos, const Vec3d& shooterVelocity,
+                               bool shooterOnGround, int ownerId, const BlockOwner& owner, JavaRandom& random) {
+    FireballState f;
+    f.pos = eyePos;
+    f.delta = arrowLaunchVelocity(pitchDeg, yawDeg, kWindChargeVelocity, kWindChargeInaccuracy, 0.0f, shooterVelocity,
+                                  shooterOnGround, random);
+    f.power = {0, 0, 0};
+    f.inertia = 1.0f;
+    f.ownerId = ownerId;
+    f.owner = owner;
+    return f;
+}
+
 void fireballRedirect(FireballState& fireball, const Vec3d& dir, int newOwnerId, const BlockOwner& newOwner) {
     const double len = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
     if (len < 1.0E-6) return;

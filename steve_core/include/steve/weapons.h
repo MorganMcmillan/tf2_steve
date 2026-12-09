@@ -95,11 +95,44 @@ constexpr MeleeTool kSword = {kSwordDamage, kSwordAttackSpeed};
 constexpr MeleeTool kDiamondAxe = {9.0f, 1.0f};      // AxeItem: 5 + diamond's 3 + 1; speed -3.0
 constexpr MeleeTool kDiamondPickaxe = {5.0f, 1.2f};  // PickaxeItem: 1 + diamond's 3 + 1; speed -2.8
 constexpr MeleeTool kNetheriteHoe = {1.0f, 4.0f};    // HoeItem: 1 (hoes ignore the tier bonus); speed 0
+constexpr MeleeTool kMace = {6.0f, 0.6f};            // MaceItem: 1 + 5; speed -3.4 (a swing takes 33 ticks)
 // Steve balance: a diamond pickaxe kill grants TF2's speed boost for this long, and a charged netherite hoe hit
 // heals this fraction of his maximum health.
 constexpr float kPickaxeKillBoostSeconds = 3.0f;
 constexpr float kHoeHealFraction = 0.10f;
 float attackStrengthScale(int ticksSinceLastSwing, float attackSpeed = kSwordAttackSpeed, float adjustTicks = 0.5f);
+
+// --- Mace (MaceItem) ---
+constexpr float kMaceSmashFallThreshold = 1.5f;   // SMASH_ATTACK_FALL_THRESHOLD: a smash needs more than this many blocks of fall
+constexpr float kMaceHeavyFallThreshold = 5.0f;   // SMASH_ATTACK_HEAVY_THRESHOLD: heavier sound, double knockback
+constexpr float kMaceKnockbackRadius = 3.5f;      // SMASH_ATTACK_KNOCKBACK_RADIUS
+constexpr float kMaceKnockbackPower = 0.7f;       // SMASH_ATTACK_KNOCKBACK_POWER (also the upward push)
+// MaceItem.canSmashAttack (without elytra): he fell far enough.
+inline bool maceCanSmash(float fallDistance) { return fallDistance > kMaceSmashFallThreshold; }
+// MaceItem.getAttackDamageBonus: half-hearts added after the attack-strength scaling (4 a block for the first 3,
+// 2 a block up to 8, 1 a block after that); 0 unless maceCanSmash.
+float maceSmashBonus(float fallDistance);
+// MaceItem.getKnockbackPower: horizontal push on a mob `distance` blocks from the victim (before its resistance).
+float maceKnockback(float distance, float fallDistance);
+
+// --- Wind charge (WindChargeItem, WindCharge, AbstractWindCharge) and the Wind Burst enchantment ---
+constexpr float kWindChargeVelocity = 1.5f;       // WindChargeItem.PROJECTILE_SHOOT_POWER
+constexpr float kWindChargeInaccuracy = 1.0f;
+constexpr float kWindChargeRadius = 1.2f;         // WindCharge.RADIUS
+constexpr float kWindChargeKnockback = 1.22f;     // its SimpleExplosionDamageCalculator's knockback multiplier
+constexpr float kWindChargeDirectDamage = 1.0f;   // AbstractWindCharge.onHitEntity: hurt(windCharge, 1.0F) half-hearts
+constexpr float kWindChargeBurstOffset = 0.25f;   // AbstractWindCharge.onHitBlock: the burst sits this far out along the face normal
+constexpr int kWindChargeCooldownTicks = 10;      // WindChargeItem: the 0.5 s throw delay
+constexpr float kWindBurstRadius = 3.5f;          // wind_burst.json: explode radius
+constexpr float kWindBurstKnockback[3] = {1.2f, 1.75f, 2.2f};  // levels I-III
+// ServerExplosion.hurtEntities: (1 - distance / (2 * radius)) * multiplier, 0 past the doubled radius. Blocks per
+// tick of velocity before exposure (the engine multiplies by how much of the target the centre can see).
+float windKnockback(float distance, float radius, float multiplier);
+// WindChargeItem.use: it flies straight from the shooter's eye (Projectile.spawnProjectileFromRotation with
+// velocity 1.5, inaccuracy 1) with no gravity and no drag, plus the shooter's own velocity. Flight reuses
+// SteveWorld::tickFireball (zero power, inertia 1).
+FireballState windChargeLaunch(float pitchDeg, float yawDeg, const Vec3d& eyePos, const Vec3d& shooterVelocity,
+                               bool shooterOnGround, int ownerId, const BlockOwner& owner, JavaRandom& random);
 
 struct MeleeState {
     float attackStrength = 1.0f;  // attackStrengthScale(...)
