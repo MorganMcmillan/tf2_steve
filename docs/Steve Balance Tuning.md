@@ -22,6 +22,7 @@ Steve's max health also sets mob health, because mobs are scaled from it (see Mo
 | TNT cost (metal) | same file (`steve_cost_tnt`) | 8 |
 | Placement reach | same file (`steve_reach`) | 5 blocks |
 | Rail range | same file (`steve_rail_range`) | 32 |
+| Placement repeat delay (seconds between blocks while right click is held) | `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp`, `w.flNextPlace` (line 1003). Not a ConVar, so changing it needs a server rebuild. | 0.1 (Minecraft repeats every 4 ticks, 0.2 s, so Steve places twice as fast) |
 | Block HP: wool, TNT, rail | `steve_core/include/steve/world.h`, `BlockHealthConfig` | 100, 25, 40 |
 | Damage to blocks | `source-sdk-2013/src/game/server/tf/steve/steve_grid_server.cpp` (`steve_block_damage_scale`) | 1 |
 | TNT damage per half-heart | same file (`steve_tnt_damage_scale`) | 3 |
