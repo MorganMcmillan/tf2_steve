@@ -46,3 +46,16 @@ A wind charge or fireball that hits a block or the map pushes its own shooter; a
 ## Not predicted
 
 The Mace's smash bounce, flint and steel, the lead, boarding a minecart, and anything that touches another player (damage, hit sounds, knockback of enemies).
+
+## Checking it
+
+Join a server (or a listen server with a second client) and add latency on the client: `net_fakelag 150` and `net_fakejitter 20` (needs `sv_cheats 1` on a listen server). With `cl_predictweapons 1`:
+
+- Wool shows, and you collide with it, the moment you click; placing in a no-build zone shows the block and then removes it after about half a second.
+- Holding left click on wool shows the crack growing and breaks it with its sound; no flicker back.
+- Bow, crossbow, pearl, fireball and wind charge shots leave the moment you fire. Each sound plays once.
+- Wind charge or fireball at your feet pushes you the moment it lands, with its sound and smoke; a pearl at a wall teleports you the moment it lands. Shooting at an enemy in front of a wall doesn't push you early.
+- A spawn egg shows the mob at once; in a no-build zone it vanishes again after the round trip.
+- Other players' arrows, pearls and fireballs fly smoothly at any `cl_updaterate`.
+
+With `cl_predictweapons 0` nothing above is predicted and everything behaves as it did before.
