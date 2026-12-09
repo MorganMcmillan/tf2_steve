@@ -50,6 +50,7 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp`:
 | Sword reach (blocks), shared by the axe, pickaxe and hoe | `steve_sword_reach` | 3 |
 | Pickaxe kill speed boost (s) | `steve_pickaxe_boost_time` | 3 |
 | Hoe heal per jump-crit (fraction of max health) | `steve_hoe_heal_fraction` | 0.2 |
+| Hoe heal per full-meter, non-crit hit (fraction of max health) | `steve_hoe_charged_heal_fraction` | 0.1 |
 | Ender pearl fall damage scale | `steve_pearl_damage_scale` | 1 |
 | Ender pearl cooldown (s) | `steve_pearl_cooldown` | 1 |
 | Fireball cooldown (s) | `steve_fireball_cooldown` | 1 |
