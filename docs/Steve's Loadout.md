@@ -1,7 +1,7 @@
 Steve's hotbar loadout should be parallel with the Engineer's.
 
 1. Ranged (Bow & Arrow)
-2. Melee (Iron Sword)
+2. Melee (Iron Sword, Diamond Axe, Diamond Pickaxe or Netherite Hoe)
 3. Wool
 4. Secondary (TNT, Rails, Ladders, Ghast Fireball or a spawn egg)
 5. The secondary's sub-items: Flint and Steel with TNT (included with it, and only with it), Up-rails and Down-rails with Rails

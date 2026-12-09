@@ -42,7 +42,9 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp`:
 | --- | --- | --- |
 | Arrow damage scale | `steve_arrow_damage_scale` | 1 |
 | Sword damage scale | `steve_sword_damage_scale` | 1 |
-| Sword reach (blocks) | `steve_sword_reach` | 3 |
+| Sword reach (blocks), shared by the axe, pickaxe and hoe | `steve_sword_reach` | 3 |
+| Pickaxe kill speed boost (s) | `steve_pickaxe_boost_time` | 3 |
+| Hoe heal per charged hit (fraction of max health) | `steve_hoe_heal_fraction` | 0.1 |
 | Ender pearl fall damage scale | `steve_pearl_damage_scale` | 1 |
 | Ender pearl cooldown (s) | `steve_pearl_cooldown` | 1 |
 | Fireball cooldown (s) | `steve_fireball_cooldown` | 1 |
@@ -70,6 +72,9 @@ Minecraft-derived constants, in `steve_core/include/steve/weapons.h`. These are 
 | Fireball inertia | 73 | 0.95 |
 | Sword attack speed | 89 | 1.6 |
 | Sword damage (half-hearts) | 90 | 6 |
+| Diamond axe attack speed / damage | `kDiamondAxe` in `weapons.h` | 1.0 / 9 |
+| Diamond pickaxe attack speed / damage | `kDiamondPickaxe` | 1.2 / 5 |
+| Netherite hoe attack speed / damage | `kNetheriteHoe` | 4.0 / 1 |
 
 The item scripts in `source-sdk-2013/game/mod_tf/scripts/items/items_steve.txt` and `tf_weapon_steve_*.txt` set each weapon's slot, icon and class use. Their `Damage` fields are 0 and do not set damage.
 

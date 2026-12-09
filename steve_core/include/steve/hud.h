@@ -54,7 +54,8 @@ int itemNameAlpha(int ticksSinceChange);
 // (isMeleeJumpCrit), so the ready icon marks that case.
 constexpr float kSwordRechargeTicks = 12.0f;  // attackStrengthScale reaches 1 after 12 ticks (12.5 with its +0.5)
 // PlayerEntity.getAttackStrengthScale for that fraction.
-float swordStrength(float fractionLeft);
+// rechargeTicks: the held tool's (meleeRechargeTicks); the sword's by default.
+float swordStrength(float fractionLeft, float rechargeTicks = kSwordRechargeTicks);
 struct AttackIndicator {
     enum class Kind { None, Charging, Ready } kind = Kind::None;
     int x = 0, y = 0;    // top-left, 16 px wide, 16 below the crosshair's top
@@ -62,7 +63,10 @@ struct AttackIndicator {
     bool crit = false;   // Ready and airborne: the swing would be a crit
 };
 // Charging draws the bar (36, 94) and its fill; Ready (charged and a target in reach) draws the sword (68, 94).
-AttackIndicator layoutAttackIndicator(int screenWidth, int screenHeight, float fractionLeft, bool targetInReach, bool canCrit);
+AttackIndicator layoutAttackIndicator(int screenWidth, int screenHeight, float fractionLeft, bool targetInReach, bool canCrit,
+                                      float rechargeTicks = kSwordRechargeTicks);
+// Ticks a tool of this attack speed takes to recharge (12 for the sword's 1.6).
+inline float meleeRechargeTicks(float attackSpeed) { return 20.0f / attackSpeed - 0.5f; }
 
 // --- Health ---
 // TF2 health mapped onto Minecraft's scale: max health is 20 half-hearts,

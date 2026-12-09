@@ -25,6 +25,7 @@ The Crafter can spend metal to place blocks in the world. These can be used to b
 ### Weapons
 - **Bow** (stock): hold to draw. A full draw is a mini-crit arrow. Alternate **Multishot Crossbow**: hold to load it, then right-click again to fire three mini-crit arrows in a spread. It stays loaded when you switch slots.
 - **Iron Sword**: swings scale with their cooldown, and hits while airborne are crits.
+- **Alternate melee**: the **Diamond Axe** hits hardest and swings slowest. The **Diamond Pickaxe** grants a short speed boost when it kills. The **Netherite Hoe** barely hurts, but each charged hit heals 10% of your health. All swing and crit like the sword.
 - **Ender Pearl**: teleport to where it lands, for a little health.
 - **Ghast Fireball**: a fireball that accelerates. Airblast can reflect it.
 

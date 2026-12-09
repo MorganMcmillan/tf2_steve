@@ -37,14 +37,14 @@ int itemNameAlpha(int t) {
     return std::min(255, (40 - t) * 256 / 10);
 }
 
-float swordStrength(float fractionLeft) {
+float swordStrength(float fractionLeft, float rechargeTicks) {
     const float f = std::min(1.0f, std::max(0.0f, fractionLeft));
-    return (kSwordRechargeTicks * (1.0f - f) + 0.5f) / (kSwordRechargeTicks + 0.5f);
+    return (rechargeTicks * (1.0f - f) + 0.5f) / (rechargeTicks + 0.5f);
 }
 
-AttackIndicator layoutAttackIndicator(int w, int h, float fractionLeft, bool targetInReach, bool canCrit) {
+AttackIndicator layoutAttackIndicator(int w, int h, float fractionLeft, bool targetInReach, bool canCrit, float rechargeTicks) {
     AttackIndicator out;
-    const float strength = swordStrength(fractionLeft);
+    const float strength = swordStrength(fractionLeft, rechargeTicks);
     out.x = w / 2 - 8;
     out.y = h / 2 - 7 + 16;
     if (strength >= 1.0f) {

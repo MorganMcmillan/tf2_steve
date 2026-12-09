@@ -88,6 +88,17 @@ void fireballRedirect(FireballState& fireball, const Vec3d& dir, int newOwnerId,
 // speed 1.6, so a full swing takes 12.5 ticks.
 constexpr float kSwordAttackSpeed = 1.6f;
 constexpr float kSwordDamage = 6.0f;  // iron sword, half-hearts: 1 + (3 + IRON's 2); at full attack strength
+// The alternate melee tools, swung like the sword. Damage is half-hearts at full strength (1 + the item's
+// attack damage + the tier's), speed is attacks per second.
+struct MeleeTool { float damage; float attackSpeed; };
+constexpr MeleeTool kSword = {kSwordDamage, kSwordAttackSpeed};
+constexpr MeleeTool kDiamondAxe = {9.0f, 1.0f};      // AxeItem: 5 + diamond's 3 + 1; speed -3.0
+constexpr MeleeTool kDiamondPickaxe = {5.0f, 1.2f};  // PickaxeItem: 1 + diamond's 3 + 1; speed -2.8
+constexpr MeleeTool kNetheriteHoe = {1.0f, 4.0f};    // HoeItem: 1 (hoes ignore the tier bonus); speed 0
+// Steve balance: a diamond pickaxe kill grants TF2's speed boost for this long, and a charged netherite hoe hit
+// heals this fraction of his maximum health.
+constexpr float kPickaxeKillBoostSeconds = 3.0f;
+constexpr float kHoeHealFraction = 0.10f;
 float attackStrengthScale(int ticksSinceLastSwing, float attackSpeed = kSwordAttackSpeed, float adjustTicks = 0.5f);
 
 struct MeleeState {

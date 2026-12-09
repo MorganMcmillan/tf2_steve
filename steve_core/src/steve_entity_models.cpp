@@ -774,6 +774,9 @@ const char* spriteMaskName(Texture t) {
         case Texture::ItemVindicatorSpawnEgg: return "vindicator_spawn_egg";
         case Texture::ItemStoneSword: return "stone_sword";
         case Texture::ItemIronAxe: return "iron_axe";
+        case Texture::ItemDiamondAxe: return "diamond_axe";
+        case Texture::ItemDiamondPickaxe: return "diamond_pickaxe";
+        case Texture::ItemNetheriteHoe: return "netherite_hoe";
         case Texture::ItemGhastSpawnEgg: return "ghast_spawn_egg";
         case Texture::ItemWitherSummon: return "wither_summon";
         case Texture::ItemLead: return "lead";
@@ -858,6 +861,9 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
         case HeldItem::RailDown: appendSprite(Texture::Rail, quads); break;
         case HeldItem::Minecart: appendSprite(Texture::ItemMinecart, quads); break;
         case HeldItem::Sword: appendSprite(Texture::ItemSword, quads); break;
+        case HeldItem::DiamondAxe: appendSprite(Texture::ItemDiamondAxe, quads); break;
+        case HeldItem::DiamondPickaxe: appendSprite(Texture::ItemDiamondPickaxe, quads); break;
+        case HeldItem::NetheriteHoe: appendSprite(Texture::ItemNetheriteHoe, quads); break;
         case HeldItem::EnderPearl: appendSprite(Texture::ItemEnderPearl, quads); break;
         case HeldItem::FireCharge: appendSprite(fireChargeTexture(teamColor), quads); break;
         case HeldItem::SpawnEggZombie: appendSprite(Texture::ItemZombieSpawnEgg, quads); break;
@@ -1020,7 +1026,7 @@ void appendThirdPersonItemQuads(HeldItem item, DyeColor teamColor, std::vector<Q
     // thirdperson_righthand: item/generated, item/handheld, bow, crossbow and block/block.
     struct Disp { float rx, ry, rz, tx, ty, tz, scale; } d{0, 0, 0, 0, 3, 1, 0.55f};
     if (display == Display::Block) d = {75, 45, 0, 0, 2.5f, 0, 0.375f};
-    else if (item == HeldItem::Sword) d = {0, -90, 55, 0, 4, 0.5f, 0.85f};
+    else if (isMeleeHeld(item)) d = {0, -90, 55, 0, 4, 0.5f, 0.85f};
     else if (item == HeldItem::Bow) d = {-80, 260, -40, -1, -2, 2.5f, 0.9f};
     else if (item == HeldItem::Crossbow) d = {-90, 0, -60, 2, 0.1f, -3, 0.9f};
 

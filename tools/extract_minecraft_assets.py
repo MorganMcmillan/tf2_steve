@@ -479,6 +479,17 @@ def verify_ownership(client_id: str) -> None:
 # Textures
 
 
+def purple_recolor(img):
+    """A purple version of an item sprite: hue to purple, a little darker, alpha kept."""
+    rgba = img.convert("RGBA")
+    h, s, v = rgba.convert("RGB").convert("HSV").split()
+    h = h.point(lambda _: 195)  # 275 degrees of 360
+    v = v.point(lambda x: x * 7 // 10 + 30)
+    out = Image.merge("HSV", (h, s, v)).convert("RGB").convert("RGBA")
+    out.putalpha(rgba.getchannel("A"))
+    return out
+
+
 def read_png(jar: zipfile.ZipFile, path: str) -> Image.Image | None:
     full = f"assets/minecraft/{path}"
     try:
@@ -733,6 +744,9 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         ("ender_pearl", ["ender_pearl"], True), ("lead", ["lead"], True),
         # Weapons Steve's mobs hold (mobs.h): the wither skeleton's sword and the vindicator's axe.
         ("stone_sword", ["stone_sword"], False), ("iron_axe", ["iron_axe"], False),
+        # The Crafter's alternate melee weapons. Versions before 1.16 have no netherite hoe: it is the diamond hoe in purple.
+        ("diamond_axe", ["diamond_axe"], True), ("diamond_pickaxe", ["diamond_pickaxe"], True),
+        ("netherite_hoe", ["netherite_hoe", "diamond_hoe"], True),
     )
     sprite_imgs = {}
     for icon, names, vgui in ITEM_SPRITES:
@@ -740,6 +754,8 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         for n in names:
             img = read_png(jar, f"textures/item/{n}.png") or read_png(jar, f"textures/items/{n}.png")
             if img is not None:
+                if n != names[0]:
+                    img = purple_recolor(img)  # only the netherite hoe has a stand-in
                 break
         if img is None:
             missing.append(icon)
@@ -933,7 +949,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     # Backpack icons for Steve's TF2 items (scripts/items/items_steve.txt, image_inventory
     # "backpack/steve/<name>"), shown by TF2's loadout screen and item picker: the item sprite or
     # block icon scaled up without smoothing, 128x128 plus the 512x512 "_large" variant.
-    backpack = {name: sprite_imgs.get(name) for name in ("bow", "crossbow", "ender_pearl", "fishing_rod", "sword")}
+    backpack = {name: sprite_imgs.get(name) for name in ("bow", "crossbow", "ender_pearl", "fishing_rod", "sword", "diamond_axe", "diamond_pickaxe", "netherite_hoe")}
     backpack["fire_charge_red"] = dict(team_sprites).get("fire_charge_red")
     backpack["tnt_side"] = iso_icons.get("tnt_side")
     backpack["wool"] = iso_icons.get("red_wool")

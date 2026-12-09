@@ -1184,6 +1184,11 @@ static void testHud() {
     // The server's crit needs strength > 0.9: the indicator's strength agrees at 11 ticks (not 10).
     CHECK(hud::swordStrength(1.0f / 12.0f) > 0.9f && hud::swordStrength(2.0f / 12.0f) < 0.9f);
     CHECK(near(hud::swordStrength(0.0f), 1.0) && near(hud::swordStrength(1.0f), 0.5 / 12.5));
+    // Melee tools recharge by their attack speed: the sword's 1.6 is 12 ticks, the axe's 1.0 is 19.5, the hoe's 4.0 is 4.5.
+    CHECK(near(hud::meleeRechargeTicks(kSword.attackSpeed), hud::kSwordRechargeTicks));
+    CHECK(near(hud::meleeRechargeTicks(kDiamondAxe.attackSpeed), 19.5) && near(hud::meleeRechargeTicks(kNetheriteHoe.attackSpeed), 4.5));
+    CHECK(near(hud::swordStrength(0.0f, 19.5f), 1.0) && near(hud::swordStrength(1.0f, 19.5f), 0.5 / 20.0));
+    CHECK(kDiamondAxe.damage > kSword.damage && kDiamondPickaxe.damage < kSword.damage);
 
     const auto full = hud::fromTf2Health(150, 150);
     CHECK(full.health == 20 && full.absorption == 0);
