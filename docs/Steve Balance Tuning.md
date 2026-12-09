@@ -18,7 +18,7 @@ Steve's max health also sets mob health, because mobs are scaled from it (see Mo
 | Value | Where | Default |
 | --- | --- | --- |
 | Wool cost (metal) | `source-sdk-2013/src/game/shared/tf/steve/steve_grid.cpp` (`steve_cost_wool`) | 2 |
-| Ice, planks, end stone and obsidian cost (metal) | same file (`steve_cost_ice`, `steve_cost_planks`, `steve_cost_end_stone`, `steve_cost_obsidian`) | 1, 4, 10, 50 |
+| Ice, planks, end stone and obsidian cost (metal) | same file (`steve_cost_ice`, `steve_cost_planks`, `steve_cost_end_stone`, `steve_cost_obsidian`) | 1, 4, 20, 100 |
 | Rail cost (metal) | same file (`steve_cost_rail`) | 2 |
 | TNT cost (metal) | same file (`steve_cost_tnt`) | 20 |
 | Placement reach | same file (`steve_reach`) | 8 blocks |
