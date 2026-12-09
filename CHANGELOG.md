@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Steve's actions no longer wait for the server
+Over a network, a Crafter's clicks used to show their results a full round trip late: the block, the break, the shot, the push from a blast, the mob. The Crafter's own game now works out what his click does, as the server will, and shows it at once; the server's answer only confirms it. Everyone else sees nothing different, except that projectiles are smooth.
+
+- **Blocks:** placed blocks appear, and collide, the moment you click, so pillar-jumping and walking into a wall you just placed no longer rubber-band. A block the server refuses (a no-build zone) vanishes again after the round trip. Breaking shows the crack as you mine and breaks the block with its sound.
+- **Shots:** arrows, crossbow bolts, ender pearls, ghast fireballs and wind charges leave the moment you fire and fly their path on your screen; the server's copy is hidden for you.
+- **Blasts on yourself:** a wind charge or fireball that hits a block or the map pushes you, and an ender pearl teleports you, at the same moment you see it land, and the burst's sound and smoke play then. Fireball pushes on Steve now use one formula for the server and the client (TF's usual knockback for his own blast, about the same as before). Blasts that hit a player, or land far from you, are the server's, as before.
+- **Mobs:** a spawn egg shows its mob where the server will put it, until the server's own mob arrives.
+- **Sounds:** the sword swing, bow and crossbow shots, pearls, fireballs, wind charges, and placing and breaking blocks play the instant you click.
+- **Smooth projectiles for everyone:** every arrow, pearl, fireball, wind charge and wither skull now flies its path on each player's screen from the server's exact state, instead of being interpolated between snapshots, so it is smooth at any server update rate.
+- **Needs:** `cl_predictweapons 1` (the default). With it off, everything works as it did and nothing is predicted.
+- **Not predicted:** the Mace's smash bounce, flint and steel, the lead, boarding a minecart, and anything that hits another player (their damage, the hit sounds), which stay the server's.
+
+### For developers
+- `docs/Client Prediction.md` describes how the Crafter's client predicts and how the server stays in step with it.
+- New convars are replicated so the client can work out the same numbers: `steve_wind_speed`, `steve_wind_charge_knockback_scale`, `steve_fireball_damage_scale`, `steve_fireball_radius`, `steve_mob_max_hull`, `steve_mob_max_hull_height` and `steve_mob_spawn_reach`.
+
 ## v0.1.6
 
 ### Steve's knockback matches other classes

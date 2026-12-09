@@ -1,0 +1,48 @@
+# Client Prediction
+
+How the Crafter's own game shows what his clicks do before the server answers, and how the server stays in step. All of it is skipped when the player has `cl_predictweapons 0`, which is also what the server reads (`IsPredictingWeapons`) to decide whether to leave the shooter out of a sound or effect.
+
+## The idea
+
+Steve's clicks are `IN_ATTACK` and `IN_ATTACK2` in the usercmd. The server runs them in `SteveServer_RunCommand` (`steve_weapons_server.cpp`, called from `CTFPlayer::PostThink`, once per command) and the client runs the same rules in `SteveClient_RunCommand` (`c_steve_grid.cpp`, called from `C_TFPlayer::PostThink`, once per predicted command). The client gets the answer immediately; the server's reply only confirms it. Wherever the client can't be sure, it does nothing and the server's result arrives as it always did.
+
+## What is predicted
+
+| Action | On the client | The server |
+| --- | --- | --- |
+| Placing a block | `C_SteveGrid::PredictBlock` sets it in the client's copy of the grid and rebuilds collision; plays the place sound | Places it; the owner is left out of the sound |
+| Breaking a block | A 20 Hz mining mirror advances the crack and breaks the block with its sound | Mines as before; `SteveServer_SetMiner` leaves the miner out of the break sound |
+| Melee swing | Plays the swing sound | Lag-compensated hit; owner left out of the sound |
+| Bow, crossbow, pearl, fireball, wind charge | Plays the sound and flies its own copy of the shot | Spawns the shot; owner left out of the sound; his copy of the shot is hidden once it arrives |
+| Burst of his own shot on himself | Pushes or teleports him at the command the burst lands at; plays the burst's sound and smoke | Applies the same effect at that command; leaves him out of the sound and smoke |
+| Spawn egg | Draws the mob where the server will put it | Places the mob; the client's stand-in goes when it arrives |
+| Every projectile (everyone's) | Flies it from its replicated state | Replicates its exact state after each sim tick |
+
+## Blocks
+
+`PredictBlock` records `{cell, before, predicted, expiry}` and sets the block. When a block message arrives (`ReceiveFragment`) the predictions are taken back, the message applied, and the predictions it didn't touch put back. `BlockGrid::setBlockState` only records real changes, so a cell the server set shows up in the changes, even when it set what we predicted, and is the server's from then on. A prediction nobody answered within the round trip plus 0.3 s is undone (`C_SteveGrid::ClientThink`). A section or clear message replaces whole parts of the grid without recording changes, so it drops the predictions.
+
+## Shots
+
+`steve_shots.h` works out what a shot starts as (position, motion, acceleration) from the shooter's eye, view angles, velocity and footing, and draws its random numbers (the bow's inaccuracy, the pearl's spread) from the command's shared random seed (`CBaseEntity::GetPredictionRandomSeed`) instead of the world's. The server uses it when it runs the command, and the client when it predicts the same command, so the two fly the same path.
+
+The client flies each shot with the same steve_core code (`tickArrow`, `tickPearl`, `tickFireball`) on its copy of the blocks and the map's brushes (`CSteveClientHooks::worldClip`). It can't see players, so a hit on one is the server's: the server's copy is removed, and the predicted one goes with it. When the server's copy arrives (`OnDataChanged`) it is matched, oldest first, with a waiting predicted shot of the same type and owner and hidden. A predicted shot nobody matches within the round trip plus 0.6 s is dropped.
+
+## Smooth projectiles
+
+Every projectile replicates its exact state after the server's last sim tick (`STEVE_PROJECTILE_NETVARS`: position, motion, a stopped flag, and the projectile's own regular clock `m_flSimTime`; fireballs also carry their acceleration and inertia). Each client restarts its own sim from that state on every snapshot and replays the ticks up to where the server is now (`SteveProjOrigin`). Ticks are deterministic, so when the two agree the replay lands where the client already was.
+
+## Bursts on the shooter
+
+A wind charge or fireball that hits a block or the map pushes its own shooter; a pearl teleports him. The effect has to land at the same command on both sides, or the client would be corrected:
+
+- Both sides know the command that fired the shot (`CurrentCommandNumber`) and count the shot's sim ticks, so both work out the same landing command (`SteveBurstCommand`).
+- Both work out the effect from the shooter's state *at that command* (`SteveApplySelfEffect`), so they agree.
+- The server queues the effect for that command and tells the client which command it was (the `SteveSelfEffect` message), in case the burst came after the command had run (then it is the next one).
+- The client applies the effect every time that command is predicted, not only the first, because prediction re-runs the commands the server hasn't acknowledged from the state the server last sent.
+- Both sides use the same rule for whether a burst is predicted (`SteveBurstIsPredicted`: it hit a block or the map, and was near its shooter). Only then does the server leave the shooter out of the burst's sound and smoke. Anything else is exactly as before.
+- His own fireball's push is `SteveApplySelfEffect`'s formula (TF's knockback for a blast on its own attacker); the server undoes TF's own push on him in that case.
+
+## Not predicted
+
+The Mace's smash bounce, flint and steel, the lead, boarding a minecart, and anything that touches another player (damage, hit sounds, knockback of enemies).
