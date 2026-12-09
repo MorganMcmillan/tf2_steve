@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.1.6
+
+### Steve's knockback matches other classes
+Steve was pushed about 2.6 times as hard as an Engineer: TF2 scales knockback by 1 / body volume, and his Minecraft-sized body (0.6 x 1.8 blocks) is much smaller. A single shotgun hit while barely off the ground could launch him into lethal fall damage.
+
+- **Fix:** knockback now uses the standard TF body size for Steve, standing or crouched, so he takes the same push as any other class from bullets, sentries, arrows, explosions, airblast and the Force-A-Nature. His collision box is unchanged, so he still fits through one-block gaps.
+- **Not changed:** mob knockback (such as the Ravager's roar) has its own force code and is unaffected.
+
+### Clicks follow your latency properly
+Left and right click are now part of the normal player input instead of console commands, so bow draw time, sword cooldown and block placement no longer jitter with ping. The Iron Sword is lag-compensated like TF2's own melee weapons.
+
+### For developers
+- The Balance docs list where block placement speed is set, and the TNT cost and reach defaults are corrected (with the lead reach added).
+- `steve_grid.cpp`, `steve_mob_server.cpp` and `steve_weapons_server.cpp` were reformatted.
+
 ## v0.1.3
 
 ### Wither boss bars
