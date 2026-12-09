@@ -51,6 +51,7 @@ enum class Texture : uint8_t {
     Ghast, GhastShooting,                    // entity/ghast/ghast, ghast_shooting (64x32)
     Wither, WitherInvulnerable,              // entity/wither/wither, wither_invulnerable (64x64)
     WitherArmor,                             // entity/wither/wither_armor: the shield, drawn additively
+    WindCharge,                              // entity/projectiles/wind_charge (64x32): the wind charge's spinning swirl, translucent
     ItemGhastSpawnEgg,
     ItemWitherSummon,                        // the soul sand and skulls that summon it (an isometric render)
     ItemLead,                                // lead
@@ -62,6 +63,7 @@ enum class Texture : uint8_t {
     Ice, CrimsonPlanks, WarpedPlanks, EndStone, Obsidian,  // blocks (ice is drawn opaque)
     Explosion0, Explosion1, Explosion2, Explosion3, Explosion4, Explosion5, Explosion6, Explosion7,  // particle/explosion_0..15
     Explosion8, Explosion9, Explosion10, Explosion11, Explosion12, Explosion13, Explosion14, Explosion15,
+    Gust0, Gust1, Gust2, Gust3, Gust4, Gust5, Gust6, Gust7, Gust8, Gust9, Gust10, Gust11,  // particle/gust_0..11 (wind charge)
 };
 
 struct MeshVertex {

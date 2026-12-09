@@ -807,15 +807,16 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
                 "$ignorez": "1", "$nocull": "1"})
         manifest["files"].append(f"materials/steve/items/{icon}.vtf")
     # Minecraft's explosion particle (textures/particle/explosion_0..15), drawn by the client's explosion effect.
-    for n in range(16):
-        img = read_png(jar, f"textures/particle/explosion_{n}.png")
+    # and the wind charge's gust (textures/particle/gust_0..11).
+    for name in [f"explosion_{n}" for n in range(16)] + [f"gust_{n}" for n in range(12)]:
+        img = read_png(jar, f"textures/particle/{name}.png")
         if img is None:
-            missing.append(f"explosion_{n}")
+            missing.append(name)
             continue
-        write_vtf(out / "materials/steve/items" / f"explosion_{n}.vtf", [img])
-        write_vmt(out / "materials/steve/items" / f"explosion_{n}.vmt", "UnlitGeneric", {
-            "$basetexture": f"steve/items/explosion_{n}", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
-        manifest["files"].append(f"materials/steve/items/explosion_{n}.vtf")
+        write_vtf(out / "materials/steve/items" / f"{name}.vtf", [img])
+        write_vmt(out / "materials/steve/items" / f"{name}.vmt", "UnlitGeneric", {
+            "$basetexture": f"steve/items/{name}", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
+        manifest["files"].append(f"materials/steve/items/{name}.vtf")
     # The ghast fireball weapon: the fire charge in each team's colours (tools/recolor_team_assets.py),
     # for the hotbar icon, the held item and the fireball in flight.
     team_sprites = []
@@ -957,6 +958,16 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             params.update({"$additive": "1", "$translucent": "1"} if additive else {"$alphatest": "1"})
             write_vmt(out / "materials" / f"{rel}.vmt", "UnlitGeneric", params)
             manifest["files"].append(f"materials/{rel}.vtf")
+    # The wind charge projectile's model texture (1.21+): translucent, and the game scrolls it.
+    wind_img = read_png(jar, "textures/entity/projectiles/wind_charge.png")
+    if wind_img is None:
+        missing.append("wind_charge_model")
+    else:
+        rel = "steve/projectiles/wind_charge"
+        write_vtf(out / "materials" / f"{rel}.vtf", [wind_img.convert("RGBA")])
+        write_vmt(out / "materials" / f"{rel}.vmt", "UnlitGeneric", {
+            "$basetexture": rel, "$vertexcolor": "1", "$vertexalpha": "1", "$nocull": "1", "$translucent": "1"})
+        manifest["files"].append(f"materials/{rel}.vtf")
     # The Wither's spawn egg: 1.21.5+ has a texture for it. Older versions don't, so the item falls back to the
     # T of soul sand with three wither skeleton skulls on top that summons it, as Minecraft draws blocks in the
     # inventory. The skulls are SkullModel's 8x8x8 head (the wither skeleton texture's head, face toward the
