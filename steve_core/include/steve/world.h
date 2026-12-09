@@ -112,6 +112,7 @@ public:
 // design doc, so they are configuration.
 struct BlockHealthConfig {
     float wool = 100, tnt = 25, rail = 40, ladder = 40;
+    float ice = 25, planks = 150, endStone = 300, obsidian = 1000;
     // Design doc open question: enemy damage either breaks TNT quietly (like
     // stickies) or lights it. Teammates never set it off either way.
     bool enemyDamageIgnitesTnt = false;

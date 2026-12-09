@@ -132,6 +132,10 @@ BlockState stateForPlacement(BlockType type, DyeColor teamColor) {
     switch (type) {
         case BlockType::Wool: return BlockState::wool(teamColor);
         case BlockType::Tnt: return teamColor == DyeColor::Blue ? BlockState::tntBlue() : BlockState::tnt();
+        case BlockType::Ice: return BlockState::ice();
+        case BlockType::Planks: return BlockState::planks(teamColor == DyeColor::Blue);
+        case BlockType::EndStone: return BlockState::endStone();
+        case BlockType::Obsidian: return BlockState::obsidian();
         case BlockType::Rail: return BlockState::rail(RailShape::NorthSouth);
         case BlockType::Ladder: return BlockState::ladder(Direction::North);  // see ladderStateForPlacement
         case BlockType::Air: break;

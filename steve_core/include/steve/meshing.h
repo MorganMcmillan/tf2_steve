@@ -59,6 +59,7 @@ enum class Texture : uint8_t {
     // and 2 (leggings), the base dyed in each team's colour (Quad::color picks red or blue) and the undyed overlay.
     ArmorLeather1, ArmorLeather1Overlay, ArmorLeather2, ArmorLeather2Overlay,
     Ladder,                                  // ladder
+    Ice, CrimsonPlanks, WarpedPlanks, EndStone, Obsidian,  // blocks (ice is drawn opaque)
 };
 
 struct MeshVertex {

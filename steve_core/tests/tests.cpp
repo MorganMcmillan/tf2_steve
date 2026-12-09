@@ -1725,7 +1725,50 @@ static void testLeash() {
     CHECK(leashTick({0, 0, 0}, {1, 0, 0}).walkTo.x == 0.0);  // closer than the slack: stays put
 }
 
+static void testBuildingBlocks() {
+    const BlockState ice = BlockState::ice(), crimson = BlockState::planks(false), warped = BlockState::planks(true);
+    const BlockState end = BlockState::endStone(), obs = BlockState::obsidian();
+    CHECK(ice.is(BlockType::Ice) && end.is(BlockType::EndStone) && obs.is(BlockType::Obsidian));
+    CHECK(crimson.is(BlockType::Planks) && warped.is(BlockType::Planks) && crimson != warped);
+    CHECK(!crimson.isWarpedPlanks() && warped.isWarpedPlanks());
+    CHECK(BlockState::kCount == 38 && obs.id() == BlockState::kCount - 1);
+    CHECK(BlockState::fromId(32).is(BlockType::Ladder));  // the ladders still end where the new ids start
+    // Team planks, like TNT.
+    CHECK(stateForPlacement(BlockType::Planks, DyeColor::Red) == crimson);
+    CHECK(stateForPlacement(BlockType::Planks, DyeColor::Blue) == warped);
+    CHECK(stateForPlacement(BlockType::Ice, DyeColor::Red) == ice);
+    // All four are full blocks; only the planks burn (as oak planks do).
+    for (BlockState s : {ice, crimson, warped, end, obs}) {
+        CHECK(s.isFullBlock() && s.canOcclude() && !s.collisionShape().isEmpty());
+        CHECK(s.isFlammable() == s.is(BlockType::Planks));
+    }
+    CHECK(crimson.flameOdds() == 5 && crimson.burnOdds() == 20);
+    // Health.
+    FakeHooks h;
+    SteveWorld w(h, 5);
+    const BlockPos p{0, 0, 0};
+    const BlockState states[] = {ice, crimson, warped, end, obs};
+    const float hp[] = {25, 150, 150, 300, 1000};
+    for (int i = 0; i < 5; ++i) {
+        place(w, h, p, states[i]);
+        CHECK(w.maxHealthOf(p) == hp[i]);
+        CHECK(!w.damageBlock(p, hp[i] - 1, 1) && w.damageBlock(p, 1, 1));  // dies exactly at its HP
+        CHECK(w.getBlockState(p).isAir());
+    }
+    // Mining: scaled with HP, like wool (5 ticks).
+    CHECK(miningTicks(ice) == 2);
+    CHECK(miningTicks(crimson) == 8);
+    CHECK(miningTicks(end) == 15);
+    CHECK(miningTicks(obs) >= 48 && miningTicks(obs) <= 49);
+    // Palette round trip through a chunk section.
+    ChunkSection section;
+    section.setBlockState(1, 2, 3, obs);
+    section.setBlockState(4, 5, 6, warped);
+    CHECK(section.getBlockState(1, 2, 3) == obs && section.getBlockState(4, 5, 6) == warped);
+}
+
 int main() {
+    testBuildingBlocks();
     testDirection();
     testBitArray();
     testChunkSection();

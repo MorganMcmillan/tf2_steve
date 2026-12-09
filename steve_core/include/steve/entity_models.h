@@ -74,8 +74,9 @@ void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::ve
 // Later items are added at the end: the HUD sizes its icon table from the last one (hud_steve.cpp).
 enum class HeldItem { Wool, Rail, Tnt, FlintAndSteel, Minecart, Sword, Bow, Crossbow, RailUp, RailDown, EnderPearl, FireCharge,
                       SpawnEggZombie, SpawnEggRavager, SpawnEggSkeleton, SpawnEggWitherSkeleton, SpawnEggCreeper,
-                      SpawnEggVindicator, SpawnEggGhast, WitherSummon, Lead, Ladder, DiamondAxe, DiamondPickaxe, NetheriteHoe };
-constexpr int kHeldItemCount = static_cast<int>(HeldItem::NetheriteHoe) + 1;
+                      SpawnEggVindicator, SpawnEggGhast, WitherSummon, Lead, Ladder, DiamondAxe, DiamondPickaxe, NetheriteHoe,
+                      Ice, Planks, EndStone, Obsidian };   // the blocks Steve can choose in the building slot (Wool is the stock one)
+constexpr int kHeldItemCount = static_cast<int>(HeldItem::Obsidian) + 1;
 // The sword and the alternate melee tools: all swing with the sword's rules (weapons.h MeleeTool) and are held like it.
 inline bool isMeleeHeld(HeldItem i) { return i == HeldItem::Sword || i == HeldItem::DiamondAxe || i == HeldItem::DiamondPickaxe || i == HeldItem::NetheriteHoe; }
 struct HeldPose {

@@ -260,7 +260,7 @@ float miningProgressPerTick(BlockState state) {
     const float hardness = state.hardness();
     if (hardness <= 0.0f) return 1.0f;  // instabreak
     float speed = 1.0f;                 // bare hand
-    if (state.is(BlockType::Wool)) speed = 5.0f;         // shears
+    if (!state.is(BlockType::Rail) && !state.is(BlockType::Ladder)) speed = 5.0f;  // shears (the new blocks are mined as fast as wool, per HP)
     else if (state.is(BlockType::Rail)) speed = 6.0f;    // iron pickaxe
     // canHarvest: none of Steve's blocks need a tool, so the divisor is 30.
     return speed / hardness / 30.0f;

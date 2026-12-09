@@ -80,7 +80,11 @@ Shape BlockState::outlineShape() const {
     switch (type()) {
         case BlockType::Air: return Shape::empty();
         case BlockType::Wool:
-        case BlockType::Tnt: return Shape::block();
+        case BlockType::Tnt:
+        case BlockType::Ice:
+        case BlockType::Planks:
+        case BlockType::EndStone:
+        case BlockType::Obsidian: return Shape::block();
         case BlockType::Rail:
             // AbstractRailBlock.HALF_BLOCK_AABB / FLAT_AABB
             return {isAscending(railShape()) ? AABB::box(0, 0, 0, 16, 8, 16) : AABB::box(0, 0, 0, 16, 2, 16)};

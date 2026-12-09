@@ -3,7 +3,7 @@
 // Minecraft stores fire as a block in an air cell. Steve's grid keeps it in
 // a side table instead (cell -> AGE 0..15), so fire never takes a palette
 // slot and placement treats a burning cell as empty (fire is replaceable).
-// Only Steve's blocks burn: wool (flame 30 / burn 60) and TNT (15 / 100).
+// Only Steve's blocks burn: wool (flame 30 / burn 60), TNT (15 / 100) and the team planks (5 / 20).
 //
 // Removed from the Java: rain, humidity, nether/soul sand fire sources and
 // the area-loaded check. Difficulty is fixed at Normal (id 2).

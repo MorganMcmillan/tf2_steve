@@ -204,6 +204,17 @@ void appendBlockQuads(const BlockGrid* grid, const BlockPos& pos, BlockState sta
             appendBox(grid, pos, {0, 0, 0}, {1, 1, 1}, Texture::TntSide, Texture::TntTop, Texture::TntBottom,
                       state.isBlueTnt() ? DyeColor::Blue : DyeColor::White, false, out);
             return;
+        case BlockType::Ice:
+        case BlockType::EndStone:
+        case BlockType::Obsidian:
+        case BlockType::Planks: {
+            const Texture t = state.is(BlockType::Ice) ? Texture::Ice
+                            : state.is(BlockType::EndStone) ? Texture::EndStone
+                            : state.is(BlockType::Obsidian) ? Texture::Obsidian
+                            : state.isWarpedPlanks() ? Texture::WarpedPlanks : Texture::CrimsonPlanks;
+            appendBox(grid, pos, {0, 0, 0}, {1, 1, 1}, t, t, t, DyeColor::White, false, out);
+            return;
+        }
         case BlockType::Rail:
             appendRail(pos, state.railShape(), out);
             return;

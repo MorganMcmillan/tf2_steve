@@ -68,6 +68,10 @@ float SteveWorld::maxHealthOf(const BlockPos& pos) const {
         case BlockType::Tnt: return healthConfig_.tnt;
         case BlockType::Rail: return healthConfig_.rail;
         case BlockType::Ladder: return healthConfig_.ladder;
+        case BlockType::Ice: return healthConfig_.ice;
+        case BlockType::Planks: return healthConfig_.planks;
+        case BlockType::EndStone: return healthConfig_.endStone;
+        case BlockType::Obsidian: return healthConfig_.obsidian;
         case BlockType::Air: return 0;
     }
     return 0;

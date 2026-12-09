@@ -855,6 +855,10 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
     switch (item) {
         case HeldItem::Wool: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, BlockState::wool(teamColor), quads); display = Display::Block; break;
         case HeldItem::Tnt: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, teamColor == DyeColor::Blue ? BlockState::tntBlue() : BlockState::tnt(), quads); display = Display::Block; break;
+        case HeldItem::Ice: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, BlockState::ice(), quads); display = Display::Block; break;
+        case HeldItem::Planks: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, BlockState::planks(teamColor == DyeColor::Blue), quads); display = Display::Block; break;
+        case HeldItem::EndStone: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, BlockState::endStone(), quads); display = Display::Block; break;
+        case HeldItem::Obsidian: appendBlockQuads(nullptr, BlockPos{0, 0, 0}, BlockState::obsidian(), quads); display = Display::Block; break;
         case HeldItem::FlintAndSteel: appendSprite(Texture::ItemFlintAndSteel, quads); break;
         case HeldItem::Rail:
         case HeldItem::RailUp:
