@@ -18,12 +18,15 @@ Steve's max health also sets mob health, because mobs are scaled from it (see Mo
 | Value | Where | Default |
 | --- | --- | --- |
 | Wool cost (metal) | `source-sdk-2013/src/game/shared/tf/steve/steve_grid.cpp` (`steve_cost_wool`) | 2 |
+| Ice, planks, end stone and obsidian cost (metal) | same file (`steve_cost_ice`, `steve_cost_planks`, `steve_cost_end_stone`, `steve_cost_obsidian`) | 1, 4, 10, 50 |
 | Rail cost (metal) | same file (`steve_cost_rail`) | 2 |
 | TNT cost (metal) | same file (`steve_cost_tnt`) | 20 |
 | Placement reach | same file (`steve_reach`) | 8 blocks |
 | Rail range | same file (`steve_rail_range`) | 32 |
 | Placement repeat delay (seconds between blocks while right click is held) | `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp`, `w.flNextPlace` (line 1003). Not a ConVar, so changing it needs a server rebuild. | 0.1 (Minecraft repeats every 4 ticks, 0.2 s, so Steve places twice as fast) |
-| Block HP: wool, TNT, rail | `steve_core/include/steve/world.h`, `BlockHealthConfig` | 100, 25, 40 |
+| Block HP: wool, TNT, rail, ladder | `steve_core/include/steve/world.h`, `BlockHealthConfig` | 100, 25, 40, 40 |
+| Block HP: ice, planks, end stone, obsidian | same struct | 25, 150, 300, 1000 |
+| Block hardness and blast resistance of those four (mining time, how far TNT reaches through them) | `steve_core/include/steve/block_state.h` (`hardness`), scaled from HP at 0.8 per 100 | 0.2, 1.2, 2.4, 8 |
 | Damage to blocks | `source-sdk-2013/src/game/server/tf/steve/steve_grid_server.cpp` (`steve_block_damage_scale`) | 1 |
 | TNT damage per half-heart | same file (`steve_tnt_damage_scale`) | 3 |
 | TNT knockback scale | same file (`steve_tnt_knockback_scale`) | 0.5 |
@@ -32,7 +35,9 @@ Steve's max health also sets mob health, because mobs are scaled from it (see Mo
 | Minecart speed | same file (`steve_cart_speed`), max 0.9 | 0.8333 |
 | Enemy damage ignites TNT | same file (`steve_enemy_ignites_tnt`) | 0 |
 
-Only `steve_block_damage_scale` is a ConVar among the block HP values. Wool, TNT and rail HP have no ConVar, so changing them means editing `steve_core` and rebuilding.
+Only `steve_block_damage_scale` is a ConVar among the block HP values. The block HP values have no ConVar, so changing them means editing `steve_core` and rebuilding.
+
+Which block the Crafter places with key 3 is his loadout's building slot (wool by default). Ice is slippery to stand on (the engine's `ice` surface, friction 0.1). The team planks burn like oak planks (flame 5, burn 20); wool burns, ice, end stone and obsidian don't.
 
 ## Weapons
 
