@@ -19,8 +19,8 @@ Steve's max health also sets mob health, because mobs are scaled from it (see Mo
 | --- | --- | --- |
 | Wool cost (metal) | `source-sdk-2013/src/game/shared/tf/steve/steve_grid.cpp` (`steve_cost_wool`) | 2 |
 | Rail cost (metal) | same file (`steve_cost_rail`) | 2 |
-| TNT cost (metal) | same file (`steve_cost_tnt`) | 8 |
-| Placement reach | same file (`steve_reach`) | 5 blocks |
+| TNT cost (metal) | same file (`steve_cost_tnt`) | 20 |
+| Placement reach | same file (`steve_reach`) | 8 blocks |
 | Rail range | same file (`steve_rail_range`) | 32 |
 | Placement repeat delay (seconds between blocks while right click is held) | `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp`, `w.flNextPlace` (line 1003). Not a ConVar, so changing it needs a server rebuild. | 0.1 (Minecraft repeats every 4 ticks, 0.2 s, so Steve places twice as fast) |
 | Block HP: wool, TNT, rail | `steve_core/include/steve/world.h`, `BlockHealthConfig` | 100, 25, 40 |
@@ -96,6 +96,7 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_mob_server.cpp`:
 | Movement hull max height and width (blocks) | `steve_mob_max_hull_height`, `steve_mob_max_hull` | 2.5, 1.25 |
 | Ravager roar knockback cap | `steve_mob_roar_knockback_max` | 1.5 |
 | Spawn egg reach (blocks) | `steve_mob_spawn_reach` | 5 |
+| Lead reach (blocks) | Not a ConVar: hard-coded `3.0f * STEVE_BLOCK_HU` in `SteveServer_LeashUse`, `steve_mob_server.cpp` line 1928. Changing it needs a server rebuild. | 3 (Minecraft's entity reach) |
 
 Base stats, in `steve_core`:
 
