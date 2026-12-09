@@ -14,6 +14,7 @@ Steve's clicks are `IN_ATTACK` and `IN_ATTACK2` in the usercmd. The server runs 
 | Breaking a block | A 20 Hz mining mirror advances the crack and breaks the block with its sound | Mines as before; `SteveServer_SetMiner` leaves the miner out of the break sound |
 | Melee swing | Plays the swing sound | Lag-compensated hit; owner left out of the sound |
 | Bow, crossbow, pearl, fireball, wind charge | Plays the sound and flies its own copy of the shot | Spawns the shot; owner left out of the sound; his copy of the shot is hidden once it arrives |
+| Crossbow loading, firing, and its creaks | `C_TFPlayer::IsSteveCrossbowLoaded` answers with the state he has just made (loaded on a full-charge release, empty on firing) until the server's catches up, so the held crossbow, the hotbar icon and the next click agree at once; plays the string's sounds as he charges | Tracks the same state; leaves the owner out of those sounds |
 | Burst of his own shot on himself | Pushes or teleports him at the command the burst lands at; plays the burst's sound and smoke | Applies the same effect at that command; leaves him out of the sound and smoke |
 | Spawn egg | Draws the mob where the server will put it | Places the mob; the client's stand-in goes when it arrives |
 | Every projectile (everyone's) | Flies it from its replicated state | Replicates its exact state after each sim tick |
@@ -26,7 +27,7 @@ Steve's clicks are `IN_ATTACK` and `IN_ATTACK2` in the usercmd. The server runs 
 
 `steve_shots.h` works out what a shot starts as (position, motion, acceleration) from the shooter's eye, view angles, velocity and footing, and draws its random numbers (the bow's inaccuracy, the pearl's spread) from the command's shared random seed (`CBaseEntity::GetPredictionRandomSeed`) instead of the world's. The server uses it when it runs the command, and the client when it predicts the same command, so the two fly the same path.
 
-The client flies each shot with the same steve_core code (`tickArrow`, `tickPearl`, `tickFireball`) on its copy of the blocks and the map's brushes (`CSteveClientHooks::worldClip`). It can't see players, so a hit on one is the server's: the server's copy is removed, and the predicted one goes with it. When the server's copy arrives (`OnDataChanged`) it is matched, oldest first, with a waiting predicted shot of the same type and owner and hidden. A predicted shot nobody matches within the round trip plus 0.6 s is dropped.
+The client flies each shot with the same steve_core code (`tickArrow`, `tickPearl`, `tickFireball`) on its copy of the blocks and the map's brushes (`CSteveClientHooks::worldClip`). It can't see players, so a hit on one is the server's: the server's copy is removed, and the predicted one goes with it. When the server's copy arrives (`OnDataChanged`) it is matched, oldest first, with a waiting predicted shot of the same type and owner and hidden. The hiding is in `DrawModel` as well as `ShouldDraw`: the engine only asks `ShouldDraw` when visibility is updated, which happens before the match, so `ShouldDraw` alone left both copies on screen. A predicted shot nobody matches within the round trip plus 0.6 s is dropped.
 
 ## Smooth projectiles
 
