@@ -19,6 +19,11 @@ BlockState BlockGrid::setBlockState(const BlockPos& pos, BlockState state) {
     const BlockState old = it->second->setBlockState(pos.x & 15, pos.y & 15, pos.z & 15, state);
     if (old != state) {
         dirty_.insert(key);
+        // Face culling reads neighbours, so a block on a section edge changes the next section's mesh too.
+        for (int d = 0; d < 6; ++d) {
+            const int s = d % 2 ? 1 : -1, ax = d / 2;
+            dirty_.insert(sectionOf({pos.x + (ax == 0) * s, pos.y + (ax == 1) * s, pos.z + (ax == 2) * s}));
+        }
         changes_.push_back({pos, state});
     }
     if (it->second->isEmpty()) sections_.erase(it);
@@ -67,6 +72,11 @@ bool BlockGrid::readSection(ByteReader& in) {
     if (s->isEmpty()) sections_.erase(pos);
     else sections_[pos] = std::move(s);
     dirty_.insert(pos);
+    // Neighbours were meshed against the old (or missing) section.
+    for (int d = 0; d < 6; ++d) {
+        const int s = d % 2 ? 1 : -1, ax = d / 2;
+        dirty_.insert({pos.x + (ax == 0) * s, pos.y + (ax == 1) * s, pos.z + (ax == 2) * s});
+    }
     return true;
 }
 
