@@ -120,7 +120,7 @@ static void testBlockGrid() {
     g.setBlockState(p, BlockState::wool(DyeColor::Red));
     CHECK(g.getBlockState(p) == BlockState::wool(DyeColor::Red));
     CHECK(g.getBlockState({0, 0, 17}).isAir());
-    CHECK(g.takeDirtySections().size() == 1);
+    CHECK(g.takeDirtySections().size() == 3);  // its own section plus the x+1 and y-1 neighbours it touches
     CHECK(g.takeChanges().size() == 1);
     g.setBlockState(p, BlockState::wool(DyeColor::Red));  // no-op
     CHECK(g.takeChanges().empty());
