@@ -90,6 +90,12 @@ BLOCK_TEXTURES: dict[str, list[str]] = {
     "rail_corner": ["textures/block/rail_corner.png", "textures/blocks/rail_normal_turned.png"],
     "ladder": ["textures/block/ladder.png", "textures/blocks/ladder.png"],
     "oak_planks": ["textures/block/oak_planks.png", "textures/blocks/planks_oak.png"],
+    # The Crafter's other blocks. The nether planks are 1.16+; find_block recolors oak planks without them.
+    "ice": ["textures/block/ice.png", "textures/blocks/ice.png"],
+    "end_stone": ["textures/block/end_stone.png", "textures/blocks/end_stone.png"],
+    "obsidian": ["textures/block/obsidian.png", "textures/blocks/obsidian.png"],
+    "crimson_planks": ["textures/block/crimson_planks.png"],
+    "warped_planks": ["textures/block/warped_planks.png"],
     "fire_0": ["textures/block/fire_0.png", "textures/blocks/fire_layer_0.png"],
     "fire_1": ["textures/block/fire_1.png", "textures/blocks/fire_layer_1.png"],
     "minecart": ["textures/entity/minecart.png", "textures/entity/minecart/minecart.png"],  # 64x32 MinecartModel skin (moved in 1.21.2)
@@ -162,6 +168,10 @@ SOUND_EVENTS = [
     "block.wool.place",
     "block.wood.break",
     "block.wood.place",
+    "block.glass.break",  # ice
+    "block.glass.place",
+    "block.stone.break",  # end stone and obsidian
+    "block.stone.place",
     "block.metal.break",
     "block.metal.place",
     "block.ladder.break",
@@ -479,15 +489,26 @@ def verify_ownership(client_id: str) -> None:
 # Textures
 
 
-def purple_recolor(img):
-    """A purple version of an item sprite: hue to purple, a little darker, alpha kept."""
+def hue_recolor(img, degrees, v_scale=(7, 10), v_add=30):
+    """The image turned to one hue (0-360) and darkened (value * num // den + add), alpha kept."""
     rgba = img.convert("RGBA")
     h, s, v = rgba.convert("RGB").convert("HSV").split()
-    h = h.point(lambda _: 195)  # 275 degrees of 360
-    v = v.point(lambda x: x * 7 // 10 + 30)
+    hue = round(degrees * 255 / 360)
+    h = h.point(lambda _: hue)
+    v = v.point(lambda x: min(255, x * v_scale[0] // v_scale[1] + v_add))
     out = Image.merge("HSV", (h, s, v)).convert("RGB").convert("RGBA")
     out.putalpha(rgba.getchannel("A"))
     return out
+
+
+def purple_recolor(img):
+    """A purple version of an item sprite: hue to purple, a little darker, alpha kept."""
+    return hue_recolor(img, 275)
+
+
+# The team planks are the nether's crimson (RED) and warped (BLU) planks, which only 1.16+ has.
+# Older versions get Oak Planks turned to their hues.
+TEAM_PLANKS_HUE = {"crimson_planks": 340, "warped_planks": 175}
 
 
 def read_png(jar: zipfile.ZipFile, path: str) -> Image.Image | None:
@@ -679,20 +700,28 @@ def first_frame(img: Image.Image) -> Image.Image:
     return img.crop((0, 0, img.width, img.width))
 
 
+def find_block(jar: zipfile.ZipFile, name: str) -> tuple[Image.Image | None, str | None]:
+    """A BLOCK_TEXTURES image and its path in the jar (None for a recolor); the team planks fall back to oak."""
+    for candidate in BLOCK_TEXTURES.get(name, []):
+        img = read_png(jar, candidate)
+        if img is not None:
+            return img, candidate
+    if name in TEAM_PLANKS_HUE:
+        oak, _ = find_block(jar, "oak_planks")
+        if oak is not None:
+            return hue_recolor(first_frame(oak), TEAM_PLANKS_HUE[name], (8, 10), 0), None
+    return None, None
+
+
 def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     log("Textures:")
     missing = []
-    for name, candidates in BLOCK_TEXTURES.items():
-        img = path = None
-        for candidate in candidates:
-            img = read_png(jar, candidate)
-            if img is not None:
-                path = candidate
-                break
+    for name in BLOCK_TEXTURES:
+        img, path = find_block(jar, name)
         if img is None:
             missing.append(name)
             continue
-        frames, frametime = animation_frames(img, read_mcmeta(jar, path))
+        frames, frametime = animation_frames(img, read_mcmeta(jar, path)) if path else ([img], 0)
         write_vtf(out / "materials/steve/blocks" / f"{name}.vtf", frames)
         params = {"$basetexture": f"steve/blocks/{name}", "$vertexcolor": "1"}
         proxies = ""
@@ -859,11 +888,8 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             "$basetexture": "steve/items/minecart", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
     # Hotbar block icons are drawn like Minecraft's GUI: an isometric cube, not the flat face.
     def block_png(name):
-        for candidate in BLOCK_TEXTURES.get(name, []):
-            img = read_png(jar, candidate)
-            if img is not None:
-                return first_frame(img)
-        return None
+        img, _ = find_block(jar, name)
+        return first_frame(img) if img is not None else None
 
     def write_icon(icon, img):
         write_vtf(out / "materials/vgui/steve/items" / f"{icon}.vtf", [img], clamp=True)
@@ -889,6 +915,11 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
                                             team.recolor(tnt_side, team.tnt_blu)))
     if planks is not None:
         write_icon("oak_planks", iso_icon(planks, planks, planks, w=14 / 16, f=1 / 16))
+    for name in ("ice", "crimson_planks", "warped_planks", "end_stone", "obsidian"):
+        face = block_png(name)
+        if face is not None:
+            iso_icons[name] = iso_icon(face, face, face)
+            write_icon(name, iso_icons[name])
     # Mob textures beyond each mob's own (EXTRA_MOB_TEXTURES), in both teams' colours.
     for name, path, additive in EXTRA_MOB_TEXTURES:
         img = read_png(jar, path)
@@ -953,6 +984,8 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     backpack["fire_charge_red"] = dict(team_sprites).get("fire_charge_red")
     backpack["tnt_side"] = iso_icons.get("tnt_side")
     backpack["wool"] = iso_icons.get("red_wool")
+    for name, icon in (("ice", "ice"), ("planks", "crimson_planks"), ("end_stone", "end_stone"), ("obsidian", "obsidian")):
+        backpack[name] = iso_icons.get(icon)
     backpack["rail"] = block_png("rail")
     backpack["ladder"] = block_png("ladder")
     for mob, *_ in MOBS:
