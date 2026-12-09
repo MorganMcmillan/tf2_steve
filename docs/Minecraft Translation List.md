@@ -72,6 +72,9 @@ Each item is tagged:
 | `item.CrossbowItem` (multishot spread) | Adapt | Alternate primary |
 | `entity.player.PlayerEntity.attack` (crit condition: not on ground, not in water; falling no longer required) | Port (logic only) | Air-crit → full crit |
 | `item.SwordItem` | Skip | Plain TF2 melee |
+| `item.MaceItem` (26.3 names: `hurtEnemy`, `getAttackDamageBonus`, `knockback`, `canSmashAttack`) | Port | The mace's smash: bonus by fall distance, knockback of nearby enemies, the fall stopping. Its air hits are mini-crits |
+| Wind Burst enchantment (`enchantment/wind_burst.json`, `ServerExplosion.hurtEntities`) | Port (built into the mace) | Knockback only: bounces Steve and pushes enemies off him |
+| `item.WindChargeItem`, `entity.projectile.hurtingprojectile.windcharge.WindCharge`/`AbstractWindCharge` | Adapt | Straight flight and the burst's falloff are Minecraft's; the push goes along the surface normal and skips teammates, like an airblast |
 | `item.FishingRodItem`, `entity.projectile.FishingBobberEntity.bringInHookedEntity` ✓ | Adapt, on hold | Only if the rod is kept |
 
 ## 9. Networking

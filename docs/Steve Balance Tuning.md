@@ -55,6 +55,12 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp`:
 | Fireball cooldown (s) | `steve_fireball_cooldown` | 1 |
 | Fireball blast damage scale | `steve_fireball_damage_scale` | 2 |
 | Fireball blast radius (Hammer units) | `steve_fireball_radius` | 146 |
+| Wind charge cooldown (s) | `steve_wind_charge_cooldown` | 0.5 |
+| Wind charge push scale | `steve_wind_charge_knockback_scale` | 1 |
+| Hammer units per second of push per block/tick of Minecraft knockback, for the wind charge, wind burst and mace knockback (Minecraft's own is 960; TF2's gravity is weaker) | `steve_wind_speed` | 500 |
+| Mace smash bonus damage scale | `steve_mace_smash_scale` | 1 |
+| Mace smash knockback scale (enemies near the victim) | `steve_mace_knockback_scale` | 0.5 |
+| Mace wind burst level (0 off, 1-3) | `steve_mace_wind_burst_level` | 1 |
 | Spawn egg cooldowns (s) | `steve_egg_cooldown_<mob>` | zombie 3, skeleton 8, wither skeleton 60, creeper 12, vindicator 45, ravager 90, ghast 30, wither 200 |
 
 Weapon damage is Minecraft's half-hearts × Steve's max health ÷ 20 × the scale above, the same conversion mobs use (`steve::mobTf2Scale`, via `SteveTfScale()` in `steve_weapons_server.cpp`). So raising `health_max` raises his weapon damage along with mob health and damage, and a scale of 1 means exactly Minecraft's hearts. The base half-hearts are the sword's `kSwordDamage` (6, the iron sword), the pearl's `kPearlFallDamage` (5, a quarter of his health at any `health_max`), the fireball's `kFireballImpactDamage` (6, applied to the whole rocket-style blast) and the bow's and crossbow's arrow physics. At 120 health that is 36 for a full-strength sword swing, 30 for a pearl and 72 for a fireball (its scale defaults to 2). Arrow damage to blocks is a fixed 10.5 and does not scale. The fireball's radius is still a Soldier rocket's.
@@ -80,6 +86,10 @@ Minecraft-derived constants, in `steve_core/include/steve/weapons.h`. These are 
 | Diamond axe attack speed / damage | `kDiamondAxe` in `weapons.h` | 1.0 / 9 |
 | Diamond pickaxe attack speed / damage | `kDiamondPickaxe` | 1.2 / 5 |
 | Netherite hoe attack speed / damage | `kNetheriteHoe` | 4.0 / 1 |
+| Mace attack speed / damage | `kMace` | 0.6 / 6 |
+| Mace smash bonus (half-hearts per block fallen: 4 up to 3 blocks, 2 up to 8, then 1; none under 1.5) | `maceSmashBonus` | |
+| Wind burst knockback multiplier, levels I-III | `kWindBurstKnockback` | 1.2 / 1.75 / 2.2 |
+| Wind charge speed / burst radius / burst knockback | `kWindChargeVelocity`, `kWindChargeRadius`, `kWindChargeKnockback` | 1.5 / 1.2 / 1.22 |
 
 The item scripts in `source-sdk-2013/game/mod_tf/scripts/items/items_steve.txt` and `tf_weapon_steve_*.txt` set each weapon's slot, icon and class use. Their `Damage` fields are 0 and do not set damage.
 
