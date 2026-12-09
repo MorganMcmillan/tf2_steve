@@ -60,6 +60,8 @@ enum class Texture : uint8_t {
     ArmorLeather1, ArmorLeather1Overlay, ArmorLeather2, ArmorLeather2Overlay,
     Ladder,                                  // ladder
     Ice, CrimsonPlanks, WarpedPlanks, EndStone, Obsidian,  // blocks (ice is drawn opaque)
+    Explosion0, Explosion1, Explosion2, Explosion3, Explosion4, Explosion5, Explosion6, Explosion7,  // particle/explosion_0..15
+    Explosion8, Explosion9, Explosion10, Explosion11, Explosion12, Explosion13, Explosion14, Explosion15,
 };
 
 struct MeshVertex {

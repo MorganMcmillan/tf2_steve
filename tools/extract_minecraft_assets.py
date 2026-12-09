@@ -806,6 +806,16 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
                 "$basetexture": f"steve/items/{icon}", "$translucent": "1", "$vertexcolor": "1", "$vertexalpha": "1",
                 "$ignorez": "1", "$nocull": "1"})
         manifest["files"].append(f"materials/steve/items/{icon}.vtf")
+    # Minecraft's explosion particle (textures/particle/explosion_0..15), drawn by the client's explosion effect.
+    for n in range(16):
+        img = read_png(jar, f"textures/particle/explosion_{n}.png")
+        if img is None:
+            missing.append(f"explosion_{n}")
+            continue
+        write_vtf(out / "materials/steve/items" / f"explosion_{n}.vtf", [img])
+        write_vmt(out / "materials/steve/items" / f"explosion_{n}.vmt", "UnlitGeneric", {
+            "$basetexture": f"steve/items/explosion_{n}", "$alphatest": "1", "$nocull": "1", "$vertexcolor": "1"})
+        manifest["files"].append(f"materials/steve/items/explosion_{n}.vtf")
     # The ghast fireball weapon: the fire charge in each team's colours (tools/recolor_team_assets.py),
     # for the hotbar icon, the held item and the fireball in flight.
     team_sprites = []
