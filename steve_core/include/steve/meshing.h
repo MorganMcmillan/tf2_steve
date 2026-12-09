@@ -64,6 +64,7 @@ enum class Texture : uint8_t {
     Explosion0, Explosion1, Explosion2, Explosion3, Explosion4, Explosion5, Explosion6, Explosion7,  // particle/explosion_0..15
     Explosion8, Explosion9, Explosion10, Explosion11, Explosion12, Explosion13, Explosion14, Explosion15,
     Gust0, Gust1, Gust2, Gust3, Gust4, Gust5, Gust6, Gust7, Gust8, Gust9, Gust10, Gust11,  // particle/gust_0..11 (wind charge)
+    CriticalHit,                             // particle/critical_hit
 };
 
 struct MeshVertex {

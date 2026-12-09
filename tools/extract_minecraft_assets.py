@@ -808,7 +808,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         manifest["files"].append(f"materials/steve/items/{icon}.vtf")
     # Minecraft's explosion particle (textures/particle/explosion_0..15), drawn by the client's explosion effect.
     # and the wind charge's gust (textures/particle/gust_0..11).
-    for name in [f"explosion_{n}" for n in range(16)] + [f"gust_{n}" for n in range(12)]:
+    for name in [f"explosion_{n}" for n in range(16)] + [f"gust_{n}" for n in range(12)] + ["critical_hit"]:
         img = read_png(jar, f"textures/particle/{name}.png")
         if img is None:
             missing.append(name)
