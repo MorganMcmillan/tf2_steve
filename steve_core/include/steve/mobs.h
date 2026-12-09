@@ -360,6 +360,9 @@ float mobWhiteOverlay(MobType type, const MobPose& pose);
 // 0,35; the flashing blue one when "dangerous"), centred on `pos`, turned to its flight (Minecraft degrees).
 void appendWitherSkullQuads(const Vec3d& pos, float yawDeg, float pitchDeg, bool dangerous, DyeColor team,
                             std::vector<Quad>& out);
+// WindChargeRenderer / WindChargeModel: the wind charge projectile, centred on `pos`. Its swirl and its core spin
+// 16 degrees a tick in opposite directions (`ageTicks`, fractional), and the texture scrolls (breezeWind).
+void appendWindChargeQuads(const Vec3d& pos, float ageTicks, std::vector<Quad>& out);
 // Quads drawn additively over the mob, in the same space (the wither's shield, WitherAuraLayer: its model
 // inflated 0.5, Texture::WitherArmor scrolling). Empty when there's none.
 void appendMobOverlayQuads(MobType type, const MobPose& pose, std::vector<Quad>& out);

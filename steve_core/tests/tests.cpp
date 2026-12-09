@@ -1289,6 +1289,31 @@ static void testSpriteExtrusion() {
     std::vector<Quad> after;
     appendHeldItemQuads(HeldItem::Sword, DyeColor::Red, pose, after);
     CHECK(after.size() == before.size() + 10);
+    // Every held item with a sprite mask file entry gets its edges, including the newer ones.
+    for (HeldItem item : {HeldItem::DiamondAxe, HeldItem::DiamondPickaxe, HeldItem::NetheriteHoe, HeldItem::Mace, HeldItem::WindCharge}) {
+        std::vector<Quad> flat, extruded;
+        appendHeldItemQuads(item, DyeColor::Red, pose, flat);
+        const char* names[] = {"diamond_axe", "diamond_pickaxe", "netherite_hoe", "mace", "wind_charge"};
+        const char* name = names[static_cast<int>(item == HeldItem::DiamondAxe ? 0 : item == HeldItem::DiamondPickaxe ? 1 : item == HeldItem::NetheriteHoe ? 2 : item == HeldItem::Mace ? 3 : 4)];
+        setSpriteMask(name, 4, 4, mask);
+        appendHeldItemQuads(item, DyeColor::Red, pose, extruded);
+        CHECK(extruded.size() == flat.size() + 10);
+    }
+}
+
+static void testWindChargeModel() {
+    // Three boxes (the swirl's two and the core), 6 faces each, all drawn translucent with the wind charge texture.
+    std::vector<Quad> a, b;
+    appendWindChargeQuads(Vec3d{0, 0, 0}, 0.0f, a);
+    appendWindChargeQuads(Vec3d{0, 0, 0}, 5.0f, b);
+    CHECK(a.size() == 18 && b.size() == 18);
+    CHECK(a[0].texture == Texture::WindCharge && !a[0].cutout);
+    // It spins: five ticks on, a corner of the swirl has moved; and it stays around its centre.
+    CHECK(a[0].v[0].x != b[0].v[0].x || a[0].v[0].z != b[0].v[0].z);
+    for (const Quad& q : a)
+        for (const MeshVertex& v : q.v) CHECK(std::fabs(v.x) <= 0.4f && std::fabs(v.y) <= 0.4f && std::fabs(v.z) <= 0.4f);
+    // The texture scrolls by 0.03 a tick.
+    CHECK(near(b[0].v[0].u - a[0].v[0].u, 0.15, 1e-3) || near(b[0].v[0].u - a[0].v[0].u, 0.15 - 1.0, 1e-3));
 }
 
 static void testWoolDamageAccumulates() {
@@ -1810,6 +1835,7 @@ int main() {
     testRailSlopes();
     testMinecart();
     testSpriteExtrusion();
+    testWindChargeModel();
     testWoolDamageAccumulates();
     testWeapons();
     testArrows();

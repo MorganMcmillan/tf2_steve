@@ -922,6 +922,34 @@ void appendWitherSkullQuads(const Vec3d& pos, float yawDeg, float pitchDeg, bool
     appendCuboid({0, 35, -4, -8, -4, 8, 8, 8, 0.0f, false}, head, pl, out);
 }
 
+void appendWindChargeQuads(const Vec3d& pos, float ageTicks, std::vector<Quad>& out) {
+    // Symmetric about its centre, so the renderer's flip and the 1.501 drop (undone here) don't matter.
+    Placement pl;
+    pl.position = pos;
+    pl.bodyYaw = 180.0f;
+    pl.scale = 1.0f;
+    pl.deathAngle = 0.0f;
+    pl.yOffset = -1.501f;
+    pl.texW = 64;
+    pl.texH = 32;
+    pl.texture = Texture::WindCharge;
+    pl.color = DyeColor::White;
+    // WindChargeModel.setupAnim: the swirl turns one way and the core the other.
+    Part wind, core;
+    wind.yRot = ageTicks * 16.0f * kDegToRad;
+    core.yRot = -wind.yRot;
+    const size_t first = out.size();
+    appendCuboid({15, 20, -4, -1, -4, 8, 2, 8, 0.0f, false}, wind, pl, out);
+    appendCuboid({0, 9, -3, -2, -3, 6, 4, 6, 0.0f, false}, wind, pl, out);
+    appendCuboid({0, 0, -2, -2, -2, 4, 4, 4, 0.0f, false}, core, pl, out);
+    // RenderTypes.breezeWind: the texture slides across by t * 0.03.
+    const float du = std::fmod(ageTicks * 0.03f, 1.0f);
+    for (size_t i = first; i < out.size(); ++i) {
+        for (MeshVertex& v : out[i].v) v.u += du;
+        out[i].cutout = false;
+    }
+}
+
 void appendMobOverlayQuads(MobType type, const MobPose& pose, std::vector<Quad>& out) {
     if (type != MobType::Wither || !pose.powered || pose.deathTicks >= 0.0f) return;
     Placement pl;

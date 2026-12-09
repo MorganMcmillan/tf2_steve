@@ -2,6 +2,7 @@
 // into 64-bit words. In 1.14 an entry may straddle two words.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
