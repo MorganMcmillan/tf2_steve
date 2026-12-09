@@ -82,6 +82,13 @@ class Tee:
 def find_ffmpeg() -> str | None:
     try:
         import imageio_ffmpeg  # bundled into the frozen exe; see packaging/build_release.py
+        # imageio_ffmpeg refuses a binary without +x, and an extractor that drops unix modes (or a copy by Steam or
+        # a file manager) leaves it that way; set it ourselves rather than trust the zip.
+        for exe in (Path(imageio_ffmpeg.__file__).parent / "binaries").glob("ffmpeg-*"):
+            try:
+                exe.chmod(exe.stat().st_mode | 0o111)
+            except OSError:
+                pass  # read-only install: get_ffmpeg_exe below decides if it's usable
         return imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:
         return None
