@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Wind charge and mace bursts are real airblasts
+The wind charge's burst and the mace's Wind Burst now work as a Pyro's airblast: they put out burning teammates, reflect rockets, grenades and fireballs, and throw enemies with the airblast's force. Your own push is unchanged.
+
 ### Mob counts keep updating while Steve is dead
 The spawn egg grid's alive-mob counts froze at their last value while Steve waited to respawn; they now keep following his mobs dying.
 

@@ -57,7 +57,7 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp`:
 | Fireball blast damage scale | `steve_fireball_damage_scale` | 2 |
 | Fireball blast radius (Hammer units) | `steve_fireball_radius` | 146 |
 | Wind charge cooldown (s) | `steve_wind_charge_cooldown` | 0.5 |
-| Wind charge push scale | `steve_wind_charge_knockback_scale` | 1 |
+| Wind charge push scale (Steve's own push; enemies get the Pyro airblast's) | `steve_wind_charge_knockback_scale` | 1 |
 | Hammer units per second of push per block/tick of Minecraft knockback, for the wind charge, wind burst and mace knockback (Minecraft's own is 960; TF2's gravity is weaker) | `steve_wind_speed` | 500 |
 | Mace smash bonus damage scale | `steve_mace_smash_scale` | 1 |
 | Mace smash knockback scale (enemies near the victim) | `steve_mace_knockback_scale` | 0.5 |
