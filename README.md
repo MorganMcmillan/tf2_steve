@@ -36,7 +36,7 @@ The Crafter's secondary slot can hold the **Spawn Egg Chicken** (level 10 Benedi
 
 The last hotbar slot is the **Goat Horn**, which commands all your mobs at once, like an RTS. Hold it and press 1-4 (each plays a Minecraft goat horn sound, and the mobs obey `steve_horn_delay` = 0.5 s later; the horn then cools down for Minecraft's 7 s, shown on its hotbar icon). Like the Chicken, you go back to the weapon you had afterwards. `steve_horn <attack|target|stop|return>` does the same from any weapon, for binds (`bind z "steve_horn stop"`):
 - **Attack** (Ponder): the mobs' normal AI.
-- **Target** (Admire): the marker follows your crosshair; right-click sends the mobs there, left-click goes back to the menu. The spot is marked with a team-coloured disc and a beige arrow only you can see. `steve_horn target 1` sends the spot you're aiming at at once.
+- **Target** (Admire): the marker follows your crosshair; right-click sends the mobs there, left-click goes back to the menu. The spot is marked by a team-coloured Capture Point sign pointing down at it, which only you can see. `steve_horn target 1` sends the spot you're aiming at at once.
 - **Stop** (Yearn): the mobs' AI is off, so they stand in place, including ones placed later.
 - **Return** (Seek): the mobs pathfind to you from anywhere on the map (flyers fly straight at you).
 
