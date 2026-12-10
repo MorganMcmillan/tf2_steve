@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Flint and steel cooldown
+Flint and steel now has its own 0.2 s cooldown between uses, separate from the block placing cooldown.
+
 ### Crafter options menu
 The Advanced options menu's Class Specific section now has the Crafter's options: `steve_egg_quick`, the new `steve_egg_stay` (stay on the Spawn Egg Chicken's menu after placing a mob instead of going back to your last weapon), `steve_leather_armor`, `steve_leather_armor_team` and `steve_leather_armor_enemy`.
 
