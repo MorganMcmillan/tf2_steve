@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Switching slots animates
+The held item now drops out of view and the new one rises in, as in Minecraft, instead of swapping instantly.
+
 ### Steve's actions no longer wait for the server
 Over a network, a Crafter's clicks used to show their results a full round trip late: the block, the break, the shot, the push from a blast, the mob. The Crafter's own game now works out what his click does, as the server will, and shows it at once; the server's answer only confirms it. Everyone else sees nothing different, except that projectiles are smooth.
 
