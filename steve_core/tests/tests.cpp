@@ -1461,6 +1461,46 @@ static void testSkeletonCreeperVindicator() {
     CHECK(quads > 48 && quads != 54);
 }
 
+static void testEndermanMagmaCubePiglinBrute() {
+    CHECK(mobStats(MobType::Enderman).maxHealth == 40 && mobStats(MobType::Enderman).attackDamage == 7);
+    CHECK(mobStats(MobType::PiglinBrute).maxHealth == 50 && mobStats(MobType::PiglinBrute).attackDamage == 13);
+    // The large cube's row is size 4's attributes; each size down quarters the health.
+    const MobStats& cube = mobStats(MobType::MagmaCube);
+    CHECK(cube.maxHealth == magmaCubeMaxHealth(4) && cube.attackDamage == magmaCubeDamage(4) && cube.armor == magmaCubeArmor(4));
+    CHECK(std::fabs(cube.movementSpeed - magmaCubeSpeed(4)) < 1e-6f && std::fabs(cube.width - magmaCubeWidth(4)) < 1e-6f);
+    CHECK(magmaCubeMaxHealth(2) == 4 && magmaCubeMaxHealth(1) == 1 && magmaCubeDamage(1) == 3);
+    // 2 to 4 halves (nextInt(3) is 0..2); a small cube leaves none.
+    CHECK(magmaCubeSplitCount(4, 0) == 2 && magmaCubeSplitCount(2, 2) == 4 && magmaCubeSplitCount(1, 2) == 0);
+
+    MobPose pose;
+    pose.position = Vec3d{0, 64, 0};
+    for (int size : {4, 2, 1}) {
+        pose.cubeSize = size;
+        std::vector<Quad> quads;
+        appendMobQuads(MobType::MagmaCube, pose, quads);
+        float lo = 1e9f, hi = -1e9f;
+        for (const Quad& q : quads) for (const MeshVertex& v : q.v) { lo = std::min(lo, v.y); hi = std::max(hi, v.y); }
+        // Nine boxes, resting on the ground and half a block per size tall.
+        CHECK(quads.size() == 54 && std::fabs(lo - 64.0f) < 0.01f && std::fabs((hi - lo) - 0.5f * size) < 0.01f);
+    }
+    // The brute holds its axe always (head, snout, tusks, ears, body, limbs: 11 boxes plus the sprite).
+    std::vector<Quad> idle, angry;
+    appendMobQuads(MobType::PiglinBrute, pose, idle);
+    pose.aggressive = true;
+    appendMobQuads(MobType::PiglinBrute, pose, angry);
+    CHECK(idle.size() > 66 && idle.size() == angry.size());
+    // The enderman's head lifts 5 pixels when it screams.
+    std::vector<Quad> calm, scream;
+    pose.aggressive = false;
+    appendMobQuads(MobType::Enderman, pose, calm);
+    pose.aggressive = true;
+    appendMobQuads(MobType::Enderman, pose, scream);
+    float calmTop = -1e9f, screamTop = -1e9f;
+    for (const Quad& q : calm) for (const MeshVertex& v : q.v) calmTop = std::max(calmTop, v.y);
+    for (const Quad& q : scream) for (const MeshVertex& v : q.v) screamTop = std::max(screamTop, v.y);
+    CHECK(calm.size() == 42 && std::fabs((screamTop - calmTop) - 5.0f / 16.0f) < 0.01f);
+}
+
 static void testGhastWither() {
     CHECK(mobFlies(MobType::Ghast) && mobFlies(MobType::Wither) && !mobFlies(MobType::Zombie));
     CHECK(mobStats(MobType::Wither).maxHealth == 300 && mobStats(MobType::Wither).armor == 4);
@@ -1567,7 +1607,7 @@ static void testGhastWither() {
 
 static void testChickenJockey() {
     // The chicken follows the egg mobs: the egg tables stay sized by Count.
-    CHECK((int)MobType::Count == 8 && MobType::Chicken == MobType::Count && (int)MobType::Total == 9);
+    CHECK((int)MobType::Count == 11 && MobType::Chicken == MobType::Count && (int)MobType::Total == 12);
     CHECK(!std::strcmp(mobStats(MobType::Chicken).name, "chicken") && mobStats(MobType::Chicken).maxHealth == 4);
 
     MobPose pose;
@@ -1603,7 +1643,7 @@ static void testMobHeads() {
     // The head box tops out where the model does.
     MobPose pose;
     pose.position = Vec3d{0, 64, 0};
-    for (MobType t : {MobType::Zombie, MobType::Skeleton, MobType::WitherSkeleton, MobType::Creeper, MobType::Vindicator}) {
+    for (MobType t : {MobType::Zombie, MobType::Skeleton, MobType::WitherSkeleton, MobType::Creeper, MobType::Vindicator, MobType::Enderman, MobType::PiglinBrute}) {
         std::vector<Quad> quads;
         appendMobQuads(t, pose, quads);
         float hi = -1e9f;
@@ -1849,6 +1889,7 @@ int main() {
     testMobs();
     testRavager();
     testSkeletonCreeperVindicator();
+    testEndermanMagmaCubePiglinBrute();
     testGhastWither();
     testChickenJockey();
     testMobHeads();

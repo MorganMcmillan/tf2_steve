@@ -773,6 +773,10 @@ const char* spriteMaskName(Texture t) {
         case Texture::ItemWitherSkeletonSpawnEgg: return "wither_skeleton_spawn_egg";
         case Texture::ItemCreeperSpawnEgg: return "creeper_spawn_egg";
         case Texture::ItemVindicatorSpawnEgg: return "vindicator_spawn_egg";
+        case Texture::ItemEndermanSpawnEgg: return "enderman_spawn_egg";
+        case Texture::ItemMagmaCubeSpawnEgg: return "magma_cube_spawn_egg";
+        case Texture::ItemPiglinBruteSpawnEgg: return "piglin_brute_spawn_egg";
+        case Texture::ItemGoldenAxe: return "golden_axe";
         case Texture::ItemStoneSword: return "stone_sword";
         case Texture::ItemIronAxe: return "iron_axe";
         case Texture::ItemDiamondAxe: return "diamond_axe";
@@ -881,6 +885,9 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
         case HeldItem::SpawnEggWitherSkeleton: appendSprite(Texture::ItemWitherSkeletonSpawnEgg, quads); break;
         case HeldItem::SpawnEggCreeper: appendSprite(Texture::ItemCreeperSpawnEgg, quads); break;
         case HeldItem::SpawnEggVindicator: appendSprite(Texture::ItemVindicatorSpawnEgg, quads); break;
+        case HeldItem::SpawnEggEnderman: appendSprite(Texture::ItemEndermanSpawnEgg, quads); break;
+        case HeldItem::SpawnEggMagmaCube: appendSprite(Texture::ItemMagmaCubeSpawnEgg, quads); break;
+        case HeldItem::SpawnEggPiglinBrute: appendSprite(Texture::ItemPiglinBruteSpawnEgg, quads); break;
         case HeldItem::SpawnEggGhast: appendSprite(Texture::ItemGhastSpawnEgg, quads); break;
         case HeldItem::WitherSummon: appendSprite(Texture::ItemWitherSummon, quads); break;
         case HeldItem::SpawnEggChicken: {

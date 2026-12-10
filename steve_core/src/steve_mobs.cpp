@@ -34,6 +34,13 @@ const MobStats kMobStats[static_cast<int>(MobType::Total)] = {
     {"ghast",           40,  6,   0.7f,  100,  0,   4.0f, 4.0f,  2.6f,   4.5f,   16382457, 12369084, 0.7f,  0.6f, 75, 0.0f, 4.0f,  1.0f},
     // The wither's damage is its skull's (WitherSkullEntity.onHit: 8); no spawn egg (it's summoned).
     {"wither",          300, 8,   0.6f,  40,   4,   0.9f, 3.5f,  2.975f, 2.0f,   0,        0,        0.6f,  0.6f, 75, 0.0f, 0.9f,  1.0f},
+    // EndermanEntity attributes (40 health, 7 damage, 64 follow range, 1.0 step height); its eggs are 1447446 and 0.
+    {"enderman",        40,  7,   0.3f,  64,   0,   0.6f, 2.9f,  2.55f,  1.0f,   1447446,  0,        0.3f,  1.0f, 75, 0.0f, 0.6f,  1.0f},
+    // The large magma cube (size 4, mobs.h's magmaCube* give the rest): 16 health, speed 0.6, armor 12, damage 4 + 2,
+    // 0.52 blocks wide per size and an eye height of 0.325 per size. The model is drawn at the size.
+    {"magma_cube",      16,  6,   0.6f,  16,   12,  2.08f, 2.08f, 1.3f,   4.0f,   3407872,  16579584, 0.6f,  0.6f, 75, 0.0f, 2.08f, 1.0f},
+    // PiglinBrute: 50 health, 7 damage plus the golden axe's 6, speed 0.35, follow range 12.
+    {"piglin_brute",    50,  13,  0.35f, 12,   0,   0.6f, 1.95f, 1.79f,  1.0f,   5843472,  16380836, 0.35f, 0.6f, 75, 0.0f, 0.6f,  1.0f},
     // The chicken (ChickenEntity: 4 health, speed 0.25, 0.92 of its height for the eyes) never fights: it carries a jockey.
     // Its damage is 0 and its egg colours (10592673, 16711680) only name a sprite nobody uses.
     {"chicken",         4,   0,   0.25f, 16,   0,   0.4f, 0.7f,  0.644f, 1.0f,   10592673, 16711680, 0.25f, 0.6f, 75, 0.0f, 0.4f,  1.0f},
@@ -435,6 +442,96 @@ void appendVindicator(const MobPose& pose, const Placement& pl, std::vector<Quad
     }
 }
 
+// --- EndermanModel (a HumanoidModel with a yOffset of -14 and 30-pixel limbs) ---
+// While aggressive it screams (isCreepy): the head lifts 5 pixels and its jaw (the hat box, texture row 16) stays.
+void appendEnderman(const MobPose& pose, const Placement& pl, std::vector<Quad>& out) {
+    Biped b = bipedSetupAnim(pose);
+    const float shift = -14.0f;
+    b.head.y = -13.0f;
+    b.body.y = shift;
+    b.rightArm.y = b.leftArm.y = -12.0f;
+    b.rightLeg.x = -2.0f; b.leftLeg.x = 2.0f;
+    b.rightLeg.y = b.leftLeg.y = -5.0f;
+    b.rightLeg.z = b.leftLeg.z = 0.0f;
+    auto clampSwing = [](float& a) {
+        a *= 0.5f;
+        a = a < -0.4f ? -0.4f : a > 0.4f ? 0.4f : a;
+    };
+    clampSwing(b.rightArm.xRot); clampSwing(b.leftArm.xRot);
+    clampSwing(b.rightLeg.xRot); clampSwing(b.leftLeg.xRot);
+    Part hat;
+    if (pose.aggressive) {
+        b.head.y -= 5.0f;
+        hat.y = 5.0f;
+    }
+    const Part* hatChain[2] = {&b.head, &hat};
+    appendCuboid({0, 0, -4, -8, -4, 8, 8, 8, 0.0f, false}, b.head, pl, out);
+    appendCuboid({0, 16, -4, -8, -4, 8, 8, 8, -0.5f, false}, hatChain, 2, pl, out);
+    appendCuboid({32, 16, -4, 0, -2, 8, 12, 4, 0.0f, false}, b.body, pl, out);
+    appendCuboid({56, 0, -1, -2, -1, 2, 30, 2, 0.0f, false}, b.rightArm, pl, out);
+    appendCuboid({56, 0, -1, -2, -1, 2, 30, 2, 0.0f, true}, b.leftArm, pl, out);
+    appendCuboid({56, 0, -1, 0, -1, 2, 30, 2, 0.0f, false}, b.rightLeg, pl, out);
+    appendCuboid({56, 0, -1, 0, -1, 2, 30, 2, 0.0f, true}, b.leftLeg, pl, out);
+}
+
+// --- MagmaCubeModel: eight 1-pixel slices stacked into an 8x8x8 cube, with a 4-pixel core ---
+// Drawn at the cube's size (AbstractCubeMobRenderer.applySizeAndSquish, without the squish).
+void appendMagmaCube(const Placement& pl, std::vector<Quad>& out) {
+    const Part root;
+    for (int i = 0; i < 8; ++i) {
+        int u = 0, v = 0;
+        if (i > 0 && i < 4) v += 9 * i;
+        else if (i > 3) { u = 32; v += 9 * i - 36; }
+        appendCuboid({u, v, -4, static_cast<float>(16 + i), -4, 8, 1, 8, 0.0f, false}, root, pl, out);
+    }
+    appendCuboid({24, 40, -2, 18, -2, 4, 4, 4, 0.0f, false}, root, pl, out);
+}
+
+// --- AdultPiglinModel (the piglin brute) ---
+// Standing, the arms hang; while aggressive the golden axe is held high (PiglinModel.holdWeaponHigh) and swings down
+// (AnimationUtils.swingWeaponDown). The ears flap (AbstractPiglinModel.setupAnim).
+void appendPiglinBrute(const MobPose& pose, const Placement& pl, std::vector<Quad>& out) {
+    Biped b = bipedSetupAnim(pose);
+    const float ls = pose.limbSwing, la = pose.limbSwingAmount;
+    const float freq = pose.ageInTicks * 0.1f + ls * 0.5f, amp = 0.08f + la * 0.4f;
+    Part leftEar, rightEar;
+    leftEar.x = 4.5f; leftEar.y = -6.0f; leftEar.zRot = -kPi / 6.0f - std::cos(freq * 1.2f) * amp;
+    rightEar.x = -4.5f; rightEar.y = -6.0f; rightEar.zRot = kPi / 6.0f + std::cos(freq) * amp;
+    if (pose.aggressive) {
+        const float a = pose.attackAnim, age = pose.ageInTicks;
+        if (a > 0.0f) {
+            const float f = std::sin(a * kPi);
+            const float f1 = std::sin((1.0f - (1.0f - a) * (1.0f - a)) * kPi);
+            b.rightArm.zRot = 0.0f;
+            b.leftArm.zRot = 0.0f;
+            b.rightArm.yRot = kPi / 20.0f;
+            b.leftArm.yRot = -kPi / 20.0f;
+            b.rightArm.xRot = -1.8849558f + std::cos(age * 0.09f) * 0.15f + f * 2.2f - f1 * 0.4f;
+            b.leftArm.xRot = std::cos(age * 0.19f) * 0.5f + f * 1.2f - f1 * 0.4f;
+            b.rightArm.zRot += std::cos(age * 0.09f) * 0.05f + 0.05f;
+            b.leftArm.zRot -= std::cos(age * 0.09f) * 0.05f + 0.05f;
+            b.rightArm.xRot += std::sin(age * 0.067f) * 0.05f;
+            b.leftArm.xRot -= std::sin(age * 0.067f) * 0.05f;
+        } else {
+            b.rightArm.xRot = -1.8f;
+        }
+    }
+    const Part* leftEarChain[2] = {&b.head, &leftEar};
+    const Part* rightEarChain[2] = {&b.head, &rightEar};
+    appendCuboid({0, 0, -5, -8, -4, 10, 8, 8, 0.0f, false}, b.head, pl, out);
+    appendCuboid({31, 1, -2, -4, -5, 4, 4, 1, 0.0f, false}, b.head, pl, out);
+    appendCuboid({2, 4, 2, -2, -5, 1, 2, 1, 0.0f, false}, b.head, pl, out);
+    appendCuboid({2, 0, -3, -2, -5, 1, 2, 1, 0.0f, false}, b.head, pl, out);
+    appendCuboid({51, 6, 0, 0, -2, 1, 5, 4, 0.0f, false}, leftEarChain, 2, pl, out);
+    appendCuboid({39, 6, -1, 0, -2, 1, 5, 4, 0.0f, false}, rightEarChain, 2, pl, out);
+    appendCuboid({16, 16, -4, 0, -2, 8, 12, 4, 0.0f, false}, b.body, pl, out);
+    appendCuboid({40, 16, -3, -2, -2, 4, 12, 4, 0.0f, false}, b.rightArm, pl, out);
+    appendCuboid({32, 48, -1, -2, -2, 4, 12, 4, 0.0f, false}, b.leftArm, pl, out);
+    appendCuboid({0, 16, -2, 0, -2, 4, 12, 4, 0.0f, false}, b.rightLeg, pl, out);
+    appendCuboid({16, 48, -2, 0, -2, 4, 12, 4, 0.0f, false}, b.leftLeg, pl, out);
+    appendHeldItem(Texture::ItemGoldenAxe, kHandheldThirdPerson, b.rightArm, 0.0f, pl, out);
+}
+
 // --- RavagerModel ---
 // RavagerModel.triangleWave.
 float triangleWave(float x, float period) {
@@ -833,6 +930,12 @@ int mobHeadBoxes(MobType type, bool baby, MobHeadBox out[3]) {
         case MobType::Vindicator:
             out[0] = {0, 0, 1.8125 * s, 0.25 * s, 0.25 * s, 0.3125 * s};
             return 1;
+        case MobType::Enderman:  // head at y -13 in the model: 2.5625 blocks up
+            out[0] = {0, 0, 2.5625, 0.25, 0.25, 0.25};
+            return 1;
+        case MobType::PiglinBrute:  // 10 wide (the ears and tusks aside)
+            out[0] = {0, 0, 1.75, 0.25, 0.3125, 0.25};
+            return 1;
         case MobType::Ravager:
             out[0] = {1.09, 0, 1.56, 0.5, 0.5, 0.625};
             return 1;
@@ -1134,6 +1237,31 @@ void appendMobQuads(MobType type, const MobPose& pose, std::vector<Quad>& out) {
             pl.texH = 64;
             applyDeath(pose.deathTicks, stats.width * 0.5f, pl);
             appendVindicator(pose, pl, out);
+            break;
+        }
+        case MobType::Enderman: {
+            pl.texture = Texture::Enderman;
+            pl.texW = 64;
+            pl.texH = 32;
+            applyDeath(pose.deathTicks, stats.width * 0.5f, pl);
+            appendEnderman(pose, pl, out);
+            break;
+        }
+        case MobType::MagmaCube: {
+            pl.texture = Texture::MagmaCube;
+            pl.texW = 64;
+            pl.texH = 64;
+            pl.scale = static_cast<float>(pose.cubeSize);
+            applyDeath(pose.deathTicks, magmaCubeWidth(pose.cubeSize) * 0.5f, pl);
+            appendMagmaCube(pl, out);
+            break;
+        }
+        case MobType::PiglinBrute: {
+            pl.texture = Texture::PiglinBrute;
+            pl.texW = 64;
+            pl.texH = 64;
+            applyDeath(pose.deathTicks, stats.width * 0.5f, pl);
+            appendPiglinBrute(pose, pl, out);
             break;
         }
         case MobType::Ghast: {

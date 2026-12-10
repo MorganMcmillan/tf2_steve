@@ -22,7 +22,7 @@ namespace steve {
 
 // The mobs with a spawn egg or summon come first: Count of them (the egg cooldowns, the hotbar and the egg grid are
 // sized by it). The chicken is only ever a chicken jockey's mount, so it follows them (Total counts it too).
-enum class MobType : uint8_t { Zombie, Skeleton, WitherSkeleton, Creeper, Vindicator, Ravager, Ghast, Wither, Count, Chicken = Count, Total };
+enum class MobType : uint8_t { Zombie, Skeleton, WitherSkeleton, Creeper, Vindicator, Ravager, Ghast, Wither, Enderman, MagmaCube, PiglinBrute, Count, Chicken = Count, Total };
 
 // The ghast and the wither fly: no pathfinding, they steer themselves (GhastEntity.MoveHelperController,
 // WitherEntity.aiStep) and the game moves them with collision.
@@ -67,6 +67,20 @@ inline double mobMeleeReachSqr(MobType type, float targetWidth) { return meleeRe
 // half the attacker's ATTACK_KNOCKBACK (MobEntity.doHurtTarget). Blocks per tick, horizontally;
 // the target is also thrown up by min(0.4, strength) (it's assumed to be on the ground).
 float mobHitKnockback(MobType type);
+
+// The magma cube comes in sizes (AbstractCubeMob): Steve's egg hatches a large one (kMagmaCubeLargeSize), and each
+// dies into 2-4 of half the size until size 1. mobStats' row is the large one; these are the rest.
+// Attributes from AbstractCubeMob.setSize and MagmaCube.setSize/getAttackDamage: health = size^2, speed = 0.2 + 0.1 * size,
+// armor = 3 * size, attack = size + 2.
+constexpr int kMagmaCubeLargeSize = 4;
+inline float magmaCubeMaxHealth(int size) { return static_cast<float>(size * size); }
+inline float magmaCubeSpeed(int size) { return 0.2f + 0.1f * static_cast<float>(size); }
+inline float magmaCubeArmor(int size) { return static_cast<float>(size * 3); }
+inline float magmaCubeDamage(int size) { return static_cast<float>(size + 2); }
+// EntityType.sized(0.52, 0.52) scaled by the size.
+inline float magmaCubeWidth(int size) { return 0.52f * static_cast<float>(size); }
+// AbstractCubeMob.remove: how many cubes of half the size a dying cube of `size` leaves (2 + nextInt(3)), and 0 at size 1.
+inline int magmaCubeSplitCount(int size, int random0to2) { return size > 1 ? 2 + random0to2 : 0; }
 
 // CombatRules.getDamageAfterAbsorb with no toughness: damage in half-hearts after the mob's armor.
 float damageAfterArmor(float damage, float armor);
@@ -339,6 +353,8 @@ struct MobPose {
     float drawTicks = -1.0f;
     // Creeper: getSwelling (0 until the fuse is lit).
     float swelling = 0.0f;
+    // Magma cube: its size (4 large, 2 medium, 1 small).
+    int cubeSize = kMagmaCubeLargeSize;
     // Ghast: charging a fireball (the open-mouthed texture).
     bool charging = false;
     // Wither: spawning ticks left (it grows, flashing), whether its shield is up, and its side heads' aim

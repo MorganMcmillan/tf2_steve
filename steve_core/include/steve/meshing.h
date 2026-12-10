@@ -47,6 +47,8 @@ enum class Texture : uint8_t {
     Creeper,                                 // entity/creeper/creeper (64x32)
     Vindicator,                              // entity/illager/vindicator (64x64)
     ItemSkeletonSpawnEgg, ItemWitherSkeletonSpawnEgg, ItemCreeperSpawnEgg, ItemVindicatorSpawnEgg,
+    Enderman, MagmaCube, PiglinBrute,        // entity/enderman/enderman (with the eyes layer drawn in), entity/slime/magmacube, entity/piglin/piglin_brute
+    ItemEndermanSpawnEgg, ItemMagmaCubeSpawnEgg, ItemPiglinBruteSpawnEgg, ItemGoldenAxe,
     ItemStoneSword, ItemIronAxe, ItemDiamondAxe, ItemDiamondPickaxe, ItemNetheriteHoe, ItemMace, ItemWindCharge,             // held by the wither skeleton and the vindicator
     Ghast, GhastShooting,                    // entity/ghast/ghast, ghast_shooting (64x32)
     Wither, WitherInvulnerable,              // entity/wither/wither, wither_invulnerable (64x64)
