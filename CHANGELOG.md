@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Mob counts keep updating while Steve is dead
+The spawn egg grid's alive-mob counts froze at their last value while Steve waited to respawn; they now keep following his mobs dying.
+
 ### Switching slots animates
 The held item now drops out of view and the new one rises in, as in Minecraft, instead of swapping instantly.
 
