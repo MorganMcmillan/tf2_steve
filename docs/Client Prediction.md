@@ -15,6 +15,9 @@ Steve's clicks are `IN_ATTACK` and `IN_ATTACK2` in the usercmd. The server runs 
 | Melee swing | Plays the swing sound | Lag-compensated hit; owner left out of the sound |
 | Bow, crossbow, pearl, fireball, wind charge | Plays the sound and flies its own copy of the shot | Spawns the shot; owner left out of the sound; his copy of the shot is hidden once it arrives |
 | Crossbow loading, firing, and its creaks | `C_TFPlayer::IsSteveCrossbowLoaded` answers with the state he has just made (loaded on a full-charge release, empty on firing) until the server's catches up, so the held crossbow, the hotbar icon and the next click agree at once; plays the string's sounds as he charges | Tracks the same state; leaves the owner out of those sounds |
+| Flint and steel | Runs `igniteTeam` on the client's copy of the blocks (with the map's real floors, walls and brushes) and draws the fire at once (`PredictFire`; confirmed by the server's fire message, dropped if nobody answers); lighting TNT removes the block and shows a stand-in primed TNT until the server's arrives; plays the sounds | Lights it; leaves the owner out of the flint and priming sounds |
+| Placement refusals | Knows the no-build zones (below) and the setup lock, so it shows no block there, hides the preview, and plays the refusal sound | Refuses; leaves the owner out of the refusal sound, except for metal |
+| An arrow's landing | Plays `Steve.entity.arrow.hit` when its own flight hits a block or the map | Leaves the owner out of it for those hits (a hit on a player is still the server's) |
 | Burst of his own shot on himself | Pushes or teleports him at the command the burst lands at; plays the burst's sound and smoke | Applies the same effect at that command; leaves him out of the sound and smoke |
 | Spawn egg | Draws the mob where the server will put it | Places the mob; the client's stand-in goes when it arrives |
 | Every projectile (everyone's) | Flies it from its replicated state | Replicates its exact state after each sim tick |
@@ -44,9 +47,21 @@ A wind charge or fireball that hits a block or the map pushes its own shooter; a
 - Both sides use the same rule for whether a burst is predicted (`SteveBurstIsPredicted`: it hit a block or the map, and was near its shooter). Only then does the server leave the shooter out of the burst's sound and smoke. Anything else is exactly as before.
 - His own fireball's push is `SteveApplySelfEffect`'s formula (TF's knockback for a blast on its own attacker); the server undoes TF's own push on him in that case.
 
+## No-build zones
+
+`func_nobuild` and respawn rooms exist only on the server, so it sends each Crafter's client the active ones as boxes (`SteveNoBuild`, when they change and with a join's sync). A box is a little wider than a slanted brush, which only makes the client not try to place there. The attackers' setup lock comes from the game rules (`InSetup` and the replicated `tf_attack_defend_map`) and `steve_ignore_nobuild` is replicated.
+
+## Health
+
+What a burst costs him (a fireball's blast, a pearl's fall) is taken off the health he sees at once (`C_TFPlayer::GetHealth`), and dropped from the pending amount as his networked health falls, which is the server catching up. The amounts are the client's working out of the damage, so the hearts may settle a point differently when the server's arrives.
+
+## A flight that sees players
+
+The client's flights stop at players and Steve's mobs as the client sees them (`CSteveClientHooks::playerClip`, `SteveClientMobClip`), so a predicted shot at a player doesn't play a landing behind them. They see them where interpolation puts them, so a fast target can still differ from the server's; then the server's own sound and effects arrive as they always did.
+
 ## Not predicted
 
-The Mace's smash bounce, flint and steel, the lead, boarding a minecart, and anything that touches another player (damage, hit sounds, knockback of enemies).
+The Mace's smash bounce, the lead, boarding a minecart, and anything that touches another player (damage, hit sounds, knockback of enemies).
 
 ## Checking it
 

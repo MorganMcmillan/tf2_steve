@@ -12,7 +12,11 @@ Over a network, a Crafter's clicks used to show their results a full round trip 
 - **Sounds:** the sword swing, bow and crossbow shots, pearls, fireballs, wind charges, and placing and breaking blocks play the instant you click.
 - **Smooth projectiles for everyone:** every arrow, pearl, fireball, wind charge and wither skull now flies its path on each player's screen from the server's exact state, instead of being interpolated between snapshots, so it is smooth at any server update rate.
 - **Needs:** `cl_predictweapons 1` (the default). With it off, everything works as it did and nothing is predicted.
-- **Not predicted:** the Mace's smash bounce, flint and steel, the lead, boarding a minecart, and anything that hits another player (their damage, the hit sounds), which stay the server's.
+- **Fire and TNT:** flint and steel lights its fire, and primes TNT, the moment you click.
+- **Refusals:** the client now knows the no-build zones, respawn rooms and the attackers' setup lock, so a block isn't shown where the server will refuse it, and you hear the refusal at once.
+- **Landing sounds:** an arrow landing in a block or the map, and a fireball's blast or a wind charge's burst, are heard the moment you see them land.
+- **Hearts:** the damage a fireball's blast or a pearl's fall costs you comes off your hearts as it lands.
+- **Not predicted:** the Mace's smash bounce, the lead, boarding a minecart, and anything that hits another player (their damage, the hit sounds), which stay the server's.
 
 ### For developers
 - `docs/Client Prediction.md` describes how the Crafter's client predicts and how the server stays in step with it.
