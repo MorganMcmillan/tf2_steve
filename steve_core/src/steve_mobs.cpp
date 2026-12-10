@@ -684,6 +684,20 @@ const MobStats& mobStats(MobType type) {
     return kMobStats[i >= 0 && i < static_cast<int>(MobType::Total) ? i : 0];
 }
 
+MobStats mobStatsFor(MobType type, int cubeSize) {
+    MobStats s = mobStats(type);
+    if (type != MobType::MagmaCube) return s;
+    s.maxHealth = magmaCubeMaxHealth(cubeSize);
+    s.attackDamage = magmaCubeDamage(cubeSize);
+    s.movementSpeed = s.targetSpeed = magmaCubeSpeed(cubeSize);
+    s.armor = magmaCubeArmor(cubeSize);
+    s.width = s.height = magmaCubeWidth(cubeSize);
+    s.reachWidth = s.width * 0.5f;  // it hurts by touch (AbstractCubeMob.dealDamage), not from a spear's length away
+    s.eyeHeight = 0.325f * static_cast<float>(cubeSize);
+    s.renderScale = static_cast<float>(cubeSize);
+    return s;
+}
+
 float mobGroundSpeed(float movementSpeedAttribute, float speedModifier) {
     constexpr float kSlipperiness = 0.6f;
     const float speed = movementSpeedAttribute * speedModifier;  // MoveControl: setSpeed and zza

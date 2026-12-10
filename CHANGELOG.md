@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Enderman, Magma Cube and Piglin Brute
+Three new mobs join the Spawn Egg Chicken's menu, which now takes keys 1-9, in cooldown order:
+
+- **Enderman** (30 s cooldown, 2 at once): always hunts the nearest enemy. A projectile (arrow, rocket, flare, grenade, fireball, pearl) does nothing to it: it teleports to a random spot within 32 blocks of the nav mesh instead (`steve_mob_enderman_teleport_range`). With its target more than 16 blocks off it teleports toward it every 30 ticks, as Minecraft's does. Its eyes glow in the team's colour, and it screams while it has a target.
+- **Magma Cube** (60 s cooldown, 1 at once): hatches large and hops after the nearest enemy. Each size has Minecraft's health (size squared), speed, armor and touch damage (size + 2). A dying cube splits into 2-4 cubes of half its size, large into medium into small. The pieces stay on the team and its owner's side and don't count against the cap, the server's mob limit or the egg's cooldown.
+- **Piglin Brute** (180 s cooldown, 1 at once): 50 health and a golden axe worth 13 half-hearts (7 plus the axe's 6), as vanilla.
+
+New ConVars: `steve_egg_cooldown_enderman|magma_cube|piglin_brute`, `steve_mob_cap_*` and `steve_mob_*_damage_scale` for each, and `steve_mob_enderman_teleport_range`. Run `tools/extract_minecraft_assets.py` again for the new textures, egg icons and sounds. Added `steve_core` tests for the new stats, models and split counts.
+
 ### Flint and steel cooldown
 Flint and steel now has its own 0.4 s cooldown between uses, separate from the block placing cooldown.
 

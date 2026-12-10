@@ -48,6 +48,9 @@ struct MobStats {
     float chaseModifier;       // the attack goal's speed modifier (the wither skeleton's melee goal: 1.2)
 };
 const MobStats& mobStats(MobType type);
+// The stats of one magma cube size (mobStats' row is the large one): health, damage, speed, armor and the sizes follow the
+// size. Any other mob gets its row.
+MobStats mobStatsFor(MobType type, int cubeSize);
 
 // LivingEntity.travel on a default block (slipperiness 0.6): a mob walking with
 // MoveControl's speed (attribute * the goal's speed modifier) settles at

@@ -62,7 +62,7 @@ The item descriptions in the same file (`Steve_Item_*_Desc`) quote numbers too a
 
 | Description | Claim | Where to verify |
 | --- | --- | --- |
-| `Steve_Item_SpawnChicken_Desc` | the six mobs it lists, in cooldown order; keys 1-6; per-mob limits | `steve_egg_cooldown_*`; `steve_mob_cap_*`; `SteveEggOrder` in `hud_steve.cpp` |
+| `Steve_Item_SpawnChicken_Desc` | the nine mobs it lists, in cooldown order; keys 1-9; per-mob limits | `steve_egg_cooldown_*`; `steve_mob_cap_*`; `SteveEggOrder` in `hud_steve.cpp` |
 | `Steve_Item_EggZombie_Desc` | N second cooldown | `steve_egg_cooldown_zombie` |
 | `Steve_Item_EggSkeleton_Desc` | N second cooldown | `steve_egg_cooldown_skeleton` |
 | `Steve_Item_EggWitherSkeleton_Desc` | N second cooldown; bleeds for 5 seconds | `steve_egg_cooldown_wither_skeleton`; `MakeBleed` in `steve_mob_server.cpp` |
@@ -70,6 +70,9 @@ The item descriptions in the same file (`Steve_Item_*_Desc`) quote numbers too a
 | `Steve_Item_EggVindicator_Desc` | N second cooldown; hits harder than anything but a ravager | `steve_egg_cooldown_vindicator`; mob damage in `steve_mob_server.cpp` |
 | `Steve_Item_EggRavager_Desc` | N second cooldown | `steve_egg_cooldown_ravager` |
 | `Steve_Item_EggGhast_Desc` | N second cooldown | `steve_egg_cooldown_ghast` |
+| `Steve_Item_EggEnderman_Desc` | N second cooldown; teleports away from projectiles, and toward a target over 16 blocks off | `steve_egg_cooldown_enderman`; `OnTakeDamage_Alive` and `TeleportTowards` in `steve_mob_server.cpp` |
+| `Steve_Item_EggMagmaCube_Desc` | N second cooldown; large, medium, small | `steve_egg_cooldown_magma_cube`; `CubeSplit` in `steve_mob_server.cpp` |
+| `Steve_Item_EggPiglinBrute_Desc` | N second cooldown; hits as hard as a vindicator | `steve_egg_cooldown_piglin_brute`; the `piglin_brute` row of `kMobStats` |
 | `Steve_Item_SummonWither_Desc` | N second cooldown; grows 11 seconds | `steve_egg_cooldown_wither`; Wither growth ticks in `steve_mob_server.cpp` |
 | `Steve_Item_Fireball_Desc`, `Steve_Item_EnderPearl_Desc` | cooldown or health cost if quoted | `steve_fireball_cooldown`, `steve_pearl_cooldown`, `steve_pearl_damage_scale` |
 

@@ -64,8 +64,8 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_weapons_server.cpp` 
 | Mace smash bonus damage scale | `steve_mace_smash_scale` | 70 |
 | Mace smash knockback scale (enemies near the victim) | `steve_mace_knockback_scale` | 71 |
 | Mace wind burst level (0 off, 1-3) | `steve_mace_wind_burst_level` | 97 (`steve_grid.cpp`) |
-| Spawn Egg Chicken cooldowns (s, started afresh at every respawn) | `steve_egg_cooldown_<mob>` | zombie 159, skeleton 160, wither skeleton 161, creeper 162, vindicator 163, ghast 165. Ravager (164) and wither (167) are only for `steve_spawn_mob`'s tests. |
-| Most of a mob alive at once, per Crafter | `steve_mob_cap_<mob>` (in `steve_grid.cpp`) | zombie 106, skeleton 107, wither skeleton 108, creeper 109, vindicator 110, ravager 111, ghast 112, wither 113 |
+| Spawn Egg Chicken cooldowns (s, started afresh at every respawn) | `steve_egg_cooldown_<mob>` | zombie 159, skeleton 160, wither skeleton 161, creeper 162, vindicator 163, ghast 165, enderman 168, magma cube 169, piglin brute 170. Ravager (164) and wither (167) are only for `steve_spawn_mob`'s tests. |
+| Most of a mob alive at once, per Crafter | `steve_mob_cap_<mob>` (in `steve_grid.cpp`) | zombie 106, skeleton 107, wither skeleton 108, creeper 109, vindicator 110, ravager 111, ghast 112, wither 113, enderman 114, magma cube 115, piglin brute 116 |
 
 Weapon damage is Minecraft's half-hearts × Steve's max health ÷ 20 × the scale above, the same conversion mobs use (`steve::mobTf2Scale`, via `SteveTfScale()` in `steve_weapons_server.cpp`). So raising `health_max` raises his weapon damage along with mob health and damage, and a scale of 1 means exactly Minecraft's hearts. The base half-hearts are the sword's `kSwordDamage` (6, the iron sword), the pearl's `kPearlFallDamage` (5, a quarter of his health at any `health_max`), the fireball's `kFireballImpactDamage` (6, applied to the whole rocket-style blast) and the bow's and crossbow's arrow physics. At 120 health that is 36 for a full-strength sword swing, 30 for a pearl and 72 for a fireball (its scale defaults to 2). Arrow damage to blocks is a fixed 10.5 and does not scale. The fireball's radius is still a Soldier rocket's.
 
@@ -113,12 +113,16 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_mob_server.cpp` unle
 | Vindicator axe | `steve_mob_vindicator_damage_scale` | 55 |
 | Ghast fireball | `steve_mob_ghast_damage_scale` | 56 |
 | Wither skulls and spawn blast | `steve_mob_wither_damage_scale` | 57 |
-| Ravager bite and roar | `steve_mob_ravager_damage_scale` | 62 |
-| Creeper fuse speed (whole number, clamped) | `steve_mob_creeper_fuse_speed` | 58 |
-| Ghast fire rate (whole number, clamped) | `steve_mob_ghast_fire_rate` | 59 |
-| Skeleton fire rate (clamped) | `steve_mob_skeleton_fire_rate` | 60 |
+| Enderman hit | `steve_mob_enderman_damage_scale` | 58 |
+| Magma cube touch (size + 2 half-hearts) | `steve_mob_magma_cube_damage_scale` | 59 |
+| Piglin brute axe | `steve_mob_piglin_brute_damage_scale` | 60 |
+| Enderman dodge teleport range (blocks) | `steve_mob_enderman_teleport_range` | 61 |
+| Ravager bite and roar | `steve_mob_ravager_damage_scale` | 66 |
+| Creeper fuse speed (whole number, clamped) | `steve_mob_creeper_fuse_speed` | 62 |
+| Ghast fire rate (whole number, clamped) | `steve_mob_ghast_fire_rate` | 63 |
+| Skeleton fire rate (clamped) | `steve_mob_skeleton_fire_rate` | 64 |
 | Movement hull max height and width (blocks) | `steve_mob_max_hull_height`, `steve_mob_max_hull` (in `steve_grid.cpp`) | 100, 101 |
-| Ravager roar knockback cap | `steve_mob_roar_knockback_max` | 63 |
+| Ravager roar knockback cap | `steve_mob_roar_knockback_max` | 67 |
 | Spawn egg reach (blocks) | `steve_mob_spawn_reach` (in `steve_grid.cpp`) | 102 |
 | Goat horn cooldown (s) | `steve_horn_cooldown` | 7 (Minecraft) |
 | Goat horn delay before mobs obey (s) | `steve_horn_delay` | 0.5 |
@@ -141,10 +145,13 @@ Each mob's base health is the `hp` column of `kMobStats` (`steve_core/src/steve_
 | Vindicator | 31 | |
 | Ravager | 32 | |
 | Ghast | 34 | |
-| Wither | 36 | Spawns at a third of its health, and is invulnerable while growing (`steve_mob_server.cpp` line 943) |
-| Chicken | 39 | Never fights; it carries a jockey |
+| Wither | 36 | Spawns at a third of its health, and is invulnerable while growing (`steve_mob_server.cpp` line 998) |
+| Enderman | 38 | |
+| Magma cube | 41 | The large one (size 4): health is size squared, so medium is 4 and small 1 (`magmaCube*` in `mobs.h`) |
+| Piglin brute | 43 | |
+| Chicken | 46 | Never fights; it carries a jockey |
 
-The wither's spawn health is set in `steve_mob_server.cpp` (`makeInvulnerable`, line 943), not in `kMobStats`, so change its table value and that code together.
+The wither's spawn health is set in `steve_mob_server.cpp` (`makeInvulnerable`, line 998), not in `kMobStats`, so change its table value and that code together.
 
 ### Mob damage
 
