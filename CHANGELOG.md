@@ -9,6 +9,7 @@ Steve could spawn an army and lock the enemy in their spawn, and the Wither and 
 - **Limits per mob:** a Crafter can have 10 zombies, 6 skeletons, 4 creepers, 2 ghasts, 1 wither skeleton and 1 vindicator alive at once (`steve_mob_cap_*`), instead of one limit on all mobs. Another is refused. The count turns yellow at its limit.
 - **Health bars:** each mob in the corner grid shows the health of your weakest one as Minecraft's durability bar, once it's hurt.
 - **Cooldowns start on respawn:** every mob's cooldown now begins when Steve respawns, so the time spent dead no longer counts.
+- **Spawn delay:** a newly placed mob's AI stays off for 1 second (`steve_mob_spawn_ai_delay`); it still drops to the ground.
 - **No Wither or Ravager:** they are gone from the menu and the corner grid, which is now 3 wide. They still exist: `sv_cheats 1`, then `steve_spawn_mob wither` or `steve_spawn_mob ravager`.
 - Run `tools/extract_minecraft_assets.py` again so the menu's panel and the chicken's icon are imported.
 
