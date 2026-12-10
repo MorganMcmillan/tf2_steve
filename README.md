@@ -34,9 +34,9 @@ The Crafter can spend metal to place blocks in the world. These can be used to b
 ### Mobs
 The Crafter's secondary slot can hold the **Spawn Egg Chicken** (level 10 Benedict). Hold it and a menu opens: press 1-6 to pick a mob, and a see-through copy appears in front of you, facing away. Right-click to place it on your team, and you go back to the weapon you had; left-click to back out. Each mob hunts the nearest enemy it can see and has its own cooldown, which starts when you respawn. The menu shows each mob's cooldown (its length, and how long is left) and how many you have alive out of the most allowed.
 
-The last hotbar slot is the **Goat Horn**, which commands all your mobs at once, like an RTS. Hold it and press 1-4 (each plays a Minecraft goat horn sound, and the mobs obey `steve_horn_delay` = 0.5 s later; the horn then cools down for Minecraft's 7 s):
+The last hotbar slot is the **Goat Horn**, which commands all your mobs at once, like an RTS. Hold it and press 1-4 (each plays a Minecraft goat horn sound, and the mobs obey `steve_horn_delay` = 0.5 s later; the horn then cools down for Minecraft's 7 s, shown on its hotbar icon). Like the Chicken, you go back to the weapon you had afterwards. `steve_horn <attack|target|stop|return>` does the same from any weapon, for binds (`bind z "steve_horn stop"`):
 - **Attack** (Ponder): the mobs' normal AI.
-- **Target** (Admire): the mobs pathfind to where you aimed, marked with a team-coloured circle and arrow only you can see.
+- **Target** (Admire): the marker follows your crosshair; right-click sends the mobs there, left-click goes back to the menu. The spot is marked with a team-coloured circle and arrow only you can see. `steve_horn target 1` sends the spot you're aiming at at once.
 - **Stop** (Yearn): the mobs' AI is off, so they stand in place, including ones placed later.
 - **Return** (Seek): the mobs pathfind to you from anywhere on the map (flyers fly straight at you).
 

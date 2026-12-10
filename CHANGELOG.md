@@ -10,7 +10,12 @@ The lead is gone. The **Goat Horn** takes its hotbar slot (always last) and comm
 - **3 Stop** (Yearn): the AI is off, so mobs stand in place (they still burn and make noise). A mob placed during Stop stays still.
 - **4 Return** (Seek): the mobs pathfind to you from anywhere on the map. Ghasts and Withers fly straight at the spot instead, as they have no navigation mesh.
 
-Minecraft's 7 s horn cooldown (`steve_horn_cooldown`) applies to every mode. The mode persists until the next toot. Re-run the Minecraft import to get the horn's icon and sounds.
+Minecraft's 7 s horn cooldown (`steve_horn_cooldown`) applies to every mode, and shows on the horn's hotbar icon. The mode persists until the next toot.
+
+- **Back to your last weapon:** blowing the horn returns you to the weapon you had, as the Chicken and the Engineer's PDA do.
+- **Target is aim, then confirm:** pressing 2 shows the marker at your crosshair. Right-click sends the mobs, left-click goes back to the menu.
+- **Binds:** `steve_horn <attack|target|stop|return>` works from any weapon; `steve_horn target 1` sends the spot you're aiming at at once.
+- **Re-import needed:** an import from before the horn has no horn sounds, so the importer opens again on the next start.
 
 ### Spawn Egg Chicken, per-mob limits, no Wither or Ravager
 Steve could spawn an army and lock the enemy in their spawn, and the Wither and Ravager weren't fun to fight, so mobs changed:
