@@ -120,6 +120,8 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_mob_server.cpp` unle
 | Movement hull max height and width (blocks) | `steve_mob_max_hull_height`, `steve_mob_max_hull` (in `steve_grid.cpp`) | 100, 101 |
 | Ravager roar knockback cap | `steve_mob_roar_knockback_max` | 63 |
 | Spawn egg reach (blocks) | `steve_mob_spawn_reach` (in `steve_grid.cpp`) | 102 |
+| Goat horn cooldown (s) | `steve_horn_cooldown` | 7 (Minecraft) |
+| Goat horn delay before mobs obey (s) | `steve_horn_delay` | 0.5 |
 
 Base stats, in `steve_core`:
 

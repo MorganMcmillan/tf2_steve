@@ -202,6 +202,11 @@ SOUND_EVENTS = [
     "entity.wind_charge.wind_burst",
     "entity.enderman.teleport",
     "entity.ghast.shoot",
+    # The goat horn (SteveServer steve_horn): ponder, seek, admire and yearn, heard map-wide like Minecraft's 256 blocks.
+    "item.goat_horn.sound.0",
+    "item.goat_horn.sound.2",
+    "item.goat_horn.sound.4",
+    "item.goat_horn.sound.6",
     # Steve's mobs (spawn eggs; steve_mob_server.cpp plays Steve.entity.<mob>.<event>).
     "entity.zombie.ambient",
     "entity.zombie.hurt",
@@ -791,7 +796,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         # The bow's and crossbow's hotbar icons follow the draw and load too (bow.json's and crossbow.json's overrides).
         ("crossbow_pulling_0", ["crossbow_pulling_0"], True), ("crossbow_pulling_1", ["crossbow_pulling_1"], True),
         ("crossbow_pulling_2", ["crossbow_pulling_2"], True), ("crossbow_arrow", ["crossbow_arrow"], True),
-        ("ender_pearl", ["ender_pearl"], True), ("lead", ["lead"], True),
+        ("ender_pearl", ["ender_pearl"], True), ("goat_horn", ["goat_horn"], True),
         # Weapons Steve's mobs hold (mobs.h): the wither skeleton's sword and the vindicator's axe.
         ("stone_sword", ["stone_sword"], False), ("iron_axe", ["iron_axe"], False),
         # The Crafter's alternate melee weapons. Versions before 1.16 have no netherite hoe: it is the diamond hoe in purple.
@@ -1264,8 +1269,8 @@ def extract_sounds(source: Source, out: Path, manifest: dict) -> None:
                 continue
             volume = sum(e[1] for e in entries) / len(entries)
             pitch = round(100 * sum(e[2] for e in entries) / len(entries))
-            # The wither's spawn and death sounds are a map-wide warning to the enemy team (steve_mob_server.cpp WitherTick).
-            warn = event in ("entity.wither.spawn", "entity.wither.death")
+            # The wither's spawn and death sounds are a map-wide warning to the enemy team (steve_mob_server.cpp WitherTick), and the goat horn carries 256 blocks.
+            warn = event in ("entity.wither.spawn", "entity.wither.death") or event.startswith("item.goat_horn.")
             level = "SNDLVL_NONE" if warn else "SNDLVL_80dB"
             chan = "CHAN_AUTO" if warn else "CHAN_STATIC"  # a static channel may not play map-wide
             script.append(f'"Steve.{event}"\n{{\n\t"channel" "{chan}"\n\t"volume" "{volume:.2f}"\n'

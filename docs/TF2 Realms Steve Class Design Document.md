@@ -44,7 +44,7 @@ The stock kit stays simple (sword, bow, build tools); the more complex weapons s
 | Build tools | Wool, minecart rails | Defense and map control | Cost metal; see Build system. |
 | Utility | Flint and steel | Lights TNT and fire | Free to use; replaces the pressure plate. See Build system. |
 
-The hotbar parallels the Engineer's slots: 1 ranged, 2 melee, 3 wool, 4 the secondary, then its sub-items, and the lead last. TNT comes with flint and steel (`wool, TNT, flint, lead`); rails come with up-rails and down-rails (`wool, rails, up, down, lead`); other secondaries have no sub-items. Aimed at a rail while not crouching, any rail item extends that run past its end; plain rails keep it level, while up-rails and down-rails place the next rail one block higher or lower so the track slopes. All three cost the same metal.
+The hotbar parallels the Engineer's slots: 1 ranged, 2 melee, 3 wool, 4 the secondary, then its sub-items, and the goat horn last. TNT comes with flint and steel (`wool, TNT, flint, horn`); rails come with up-rails and down-rails (`wool, rails, up, down, horn`); other secondaries have no sub-items. Aimed at a rail while not crouching, any rail item extends that run past its end; plain rails keep it level, while up-rails and down-rails place the next rail one block higher or lower so the track slopes. All three cost the same metal.
 
 Cut for now: the trident, which overlaps with Huntsman-style projectiles and adds complexity.
 

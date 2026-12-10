@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Goat Horn replaces the lead
+The lead is gone. The **Goat Horn** takes its hotbar slot (always last) and commands all of your mobs at once, including ones you place later, so Steve plays a bit like an RTS. Holding it opens a menu like the Spawn Egg Chicken's: press 1-4 (left-click backs out). Each mode plays a Minecraft goat horn sound, heard map-wide, and takes effect `steve_horn_delay` (0.5 s) later. Mobs only obey their own Crafter.
+
+- **1 Attack** (Ponder): the mobs' normal AI.
+- **2 Target** (Admire): the mobs pathfind to where you aimed and hold there. Only you see the mark: a team-coloured ground circle with a capture-point arrow floating over it.
+- **3 Stop** (Yearn): the AI is off, so mobs stand in place (they still burn and make noise). A mob placed during Stop stays still.
+- **4 Return** (Seek): the mobs pathfind to you from anywhere on the map. Ghasts and Withers fly straight at the spot instead, as they have no navigation mesh.
+
+Minecraft's 7 s horn cooldown (`steve_horn_cooldown`) applies to every mode. The mode persists until the next toot. Re-run the Minecraft import to get the horn's icon and sounds.
+
 ### Spawn Egg Chicken, per-mob limits, no Wither or Ravager
 Steve could spawn an army and lock the enemy in their spawn, and the Wither and Ravager weren't fun to fight, so mobs changed:
 

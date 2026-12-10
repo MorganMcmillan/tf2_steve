@@ -782,7 +782,7 @@ const char* spriteMaskName(Texture t) {
         case Texture::ItemWindCharge: return "wind_charge";
         case Texture::ItemGhastSpawnEgg: return "ghast_spawn_egg";
         case Texture::ItemWitherSummon: return "wither_summon";
-        case Texture::ItemLead: return "lead";
+        case Texture::ItemGoatHorn: return "goat_horn";
         default: return nullptr;
     }
 }
@@ -898,7 +898,7 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
             display = Display::Block;
             break;
         }
-        case HeldItem::Lead: appendSprite(Texture::ItemLead, quads); break;
+        case HeldItem::GoatHorn: appendSprite(Texture::ItemGoatHorn, quads); break;
         case HeldItem::Ladder: appendSprite(Texture::Ladder, quads); break;
         case HeldItem::Bow: {
             appendSprite(bowTexture(drawTicks), quads);

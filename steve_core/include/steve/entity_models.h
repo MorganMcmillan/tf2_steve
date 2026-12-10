@@ -74,7 +74,7 @@ void appendFirstPersonArmQuads(float swingProgress, float equipProgress, std::ve
 // Later items are added at the end: the HUD sizes its icon table from the last one (hud_steve.cpp).
 enum class HeldItem { Wool, Rail, Tnt, FlintAndSteel, Minecart, Sword, Bow, Crossbow, RailUp, RailDown, EnderPearl, FireCharge,
                       SpawnEggZombie, SpawnEggRavager, SpawnEggSkeleton, SpawnEggWitherSkeleton, SpawnEggCreeper,
-                      SpawnEggVindicator, SpawnEggGhast, WitherSummon, Lead, Ladder, DiamondAxe, DiamondPickaxe, NetheriteHoe,
+                      SpawnEggVindicator, SpawnEggGhast, WitherSummon, GoatHorn, Ladder, DiamondAxe, DiamondPickaxe, NetheriteHoe,
                       Ice, Planks, EndStone, Obsidian,     // the blocks Steve can choose in the building slot (Wool is the stock one)
                       Mace, WindCharge,
                       SpawnEggChicken };  // the Spawn Egg Chicken: a 3D chicken, held like a block

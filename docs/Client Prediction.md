@@ -62,7 +62,7 @@ The client's flights stop at players and Steve's mobs as the client sees them (`
 
 ## Not predicted
 
-The lead, boarding a minecart, and anything that touches another player (damage, hit sounds, knockback of enemies).
+The goat horn, boarding a minecart, and anything that touches another player (damage, hit sounds, knockback of enemies).
 
 ## Checking it
 

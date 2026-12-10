@@ -40,5 +40,5 @@ grep -n "STEVE_AUTOTEST\|Wrote 'screen" mod_tf/console.log
 - `wait`-based cfgs (`steve_test.cfg`) with `+exec`: all `echo` lines printed in one burst, `jointeam`/`joinclass` were "Unknown command" (no map loaded yet), `sv_allow_wait_command 1` didn't help, and the log had no map-load lines. Use the autotest instead.
 
 ## Gotchas found while testing
-- **Traces that skip your own entities.** `CTraceFilterSimple( pPlayer, … )` ignores everything the player *owns*, and Steve's mobs are owned by their Steve. A trace from the player (the client's target-ID ray, the lead's server trace) therefore goes straight through his own mobs. Use `CTraceFilterSimpleList` with `AddEntityToIgnore( pPlayer )` (server) or a filter that lets owned entities through (see `CTraceFilterIDTarget` in `c_tf_player.cpp`).
+- **Traces that skip your own entities.** `CTraceFilterSimple( pPlayer, … )` ignores everything the player *owns*, and Steve's mobs are owned by their Steve. A trace from the player (the client's target-ID ray, the horn's Target trace) therefore goes straight through his own mobs. Use `CTraceFilterSimpleList` with `AddEntityToIgnore( pPlayer )` (server) or a filter that lets owned entities through (see `CTraceFilterIDTarget` in `c_tf_player.cpp`).
 - **Mobs have no model**, so `C_BaseEntity::GetCollideType` leaves them out of client traces. `C_SteveMob` overrides it.
