@@ -6,6 +6,7 @@
 Steve could spawn an army and lock the enemy in their spawn, and the Wither and Ravager weren't fun to fight, so mobs changed:
 
 - **Spawn Egg Chicken:** the eight separate spawn eggs are replaced by one secondary item, "level 10 Benedict", a 3D chicken you hold like a block. Holding it opens a menu like the Engineer's PDA: press 1-6 to pick a mob, a see-through copy appears in front of you facing away, and right-click places it and takes you back to your last weapon. Left-click backs out. Big mobs (the ghast) are only shown where their whole body fits, so they never overlap a wall. The menu shows each mob's cooldown length, the time left, or "Ready", and how many are alive out of the most allowed.
+- **Quick placement:** `steve_egg_quick 1` skips the preview: pressing a mob's number places it at once where you're aiming. If it can't go there, you're left with the preview as usual.
 - **Limits per mob:** a Crafter can have 10 zombies, 6 skeletons, 4 creepers, 2 ghasts, 1 wither skeleton and 1 vindicator alive at once (`steve_mob_cap_*`), instead of one limit on all mobs. Another is refused. The count turns yellow at its limit.
 - **Health bars:** each mob in the corner grid shows the health of your weakest one as Minecraft's durability bar, once it's hurt.
 - **Cooldowns start on respawn:** every mob's cooldown now begins when Steve respawns, so the time spent dead no longer counts.
