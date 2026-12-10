@@ -709,7 +709,7 @@ static void extendRun(SteveWorld& w, FakeHooks& h, const BlockPos& aim, Directio
     const BlockState rail = BlockState::rail(RailShape::NorthSouth);
     PlacementHit hit{PlacementHit::Layer::Grid, {aim.x + 0.5, aim.y + 0.0625, aim.z + 0.5}, Direction::Up, aim};
     PlacementHit tries[2];
-    const int n = placementAttempts(w.grid(), hit, rail, facing, false, tries, slope);
+    const int n = placementAttempts(w.grid(), hit, rail, facing, false, tries, slope, 16);  // the test runs are longer than the default 4-rail walk
     for (int i = 0; i < n; ++i)
         if (w.tryPlace(h, tries[i], rail, kRed) == PlaceResult::Placed) return;
 }
