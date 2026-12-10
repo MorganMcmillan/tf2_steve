@@ -7,6 +7,7 @@ Three new mobs join the Spawn Egg Chicken's menu, which now takes keys 1-9, in c
 
 - **Enderman** (30 s cooldown, 2 at once): always hunts the nearest enemy. A projectile (arrow, rocket, flare, grenade, fireball, pearl) does nothing to it: it teleports to a random spot within 32 blocks of the nav mesh instead (`steve_mob_enderman_teleport_range`). With its target more than 16 blocks off it teleports toward it every 30 ticks, as Minecraft's does. Its eyes glow in the team's colour, and it screams while it has a target.
 - **Magma Cube** (60 s cooldown, 1 at once): hatches large and hops after the nearest enemy. Each size has Minecraft's health (size squared), speed, armor and touch damage (size + 2). A dying cube splits into 2-4 cubes of half its size, large into medium into small. The pieces stay on the team and its owner's side and don't count against the cap, the server's mob limit or the egg's cooldown.
+- **Touch damage:** a magma cube hurts every enemy player or mob it touches (not just its target), at most every 10 ticks each and with no knockback, as vanilla.
 - **Fixes:** magma cubes now hop (they never left the ground), with no target turning a new way every 2-5 s; endermen speed up to 0.45 while they have a target (2.25 times their walk), as vanilla; magma cubes are fire immune and only pick targets within 4 blocks of their height.
 - **Piglin Brute** (180 s cooldown, 1 at once): 50 health and a golden axe worth 13 half-hearts (7 plus the axe's 6), as vanilla.
 
