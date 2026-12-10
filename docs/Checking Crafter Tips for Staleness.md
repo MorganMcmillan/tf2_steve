@@ -62,7 +62,7 @@ The item descriptions in the same file (`Steve_Item_*_Desc`) quote numbers too a
 
 | Description | Claim | Where to verify |
 | --- | --- | --- |
-| `Steve_Item_SpawnChicken_Desc` | the nine mobs it lists, in cooldown order; keys 1-9; per-mob limits | `steve_egg_cooldown_*`; `steve_mob_cap_*`; `SteveEggOrder` in `hud_steve.cpp` |
+| `Steve_Item_SpawnChicken_Desc` | the ten mobs it lists, in cooldown order; keys 1-9 and 0; per-mob limits | `steve_egg_cooldown_*`; `steve_mob_cap_*`; `SteveEggOrder` in `hud_steve.cpp` |
 | `Steve_Item_EggZombie_Desc` | N second cooldown | `steve_egg_cooldown_zombie` |
 | `Steve_Item_EggSkeleton_Desc` | N second cooldown | `steve_egg_cooldown_skeleton` |
 | `Steve_Item_EggWitherSkeleton_Desc` | N second cooldown; bleeds for 5 seconds | `steve_egg_cooldown_wither_skeleton`; `MakeBleed` in `steve_mob_server.cpp` |

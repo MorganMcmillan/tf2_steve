@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-### Enderman, Magma Cube and Piglin Brute
-Three new mobs join the Spawn Egg Chicken's menu, which now takes keys 1-9, in cooldown order:
+### Enderman, Magma Cube, Piglin Brute and the Ravager's return
+Three new mobs join the Spawn Egg Chicken's menu, and the Ravager comes back to it (200 s cooldown, 1 at once, `steve_egg_cooldown_ravager`). The menu now takes keys 1-9 and 0 (the tenth), in cooldown order, and the corner grid centres a last row of fewer than three eggs, so the lone Ravager sits in the middle:
 
 - **Enderman** (30 s cooldown, 2 at once): always hunts the nearest enemy. A projectile (arrow, rocket, flare, grenade, fireball, pearl) does nothing to it: it teleports to a random spot within 32 blocks of the nav mesh instead (`steve_mob_enderman_teleport_range`). With its target more than 16 blocks off it teleports toward it every 30 ticks, as Minecraft's does. Its eyes glow in the team's colour, and it screams while it has a target.
 - **Magma Cube** (60 s cooldown, 1 at once): hatches large and hops after the nearest enemy. Each size has Minecraft's health (size squared), speed, armor and touch damage (size + 2). A dying cube splits into 2-4 cubes of half its size, large into medium into small. The pieces stay on the team and its owner's side and don't count against the cap, the server's mob limit or the egg's cooldown.

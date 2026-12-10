@@ -32,7 +32,7 @@ The Crafter can spend metal to place blocks in the world. These can be used to b
 - **Wind Charge**: a gust that flies straight and bursts off the surface it hits as a real Pyro airblast along that surface's normal: it puts out burning teammates, reflects projectiles and throws enemies. It deals no damage, so aim it at your feet to jump, or at a wall to be pushed sideways. It shares the fireball's ammo, and Pyros can reflect it. It is a jumper, so you can't pick up the intelligence while it's equipped.
 
 ### Mobs
-The Crafter's secondary slot can hold the **Spawn Egg Chicken** (level 10 Benedict). Hold it and a menu opens: press 1-9 to pick a mob, and a see-through copy appears in front of you, facing away. Right-click to place it on your team, and you go back to the weapon you had; left-click to back out. Each mob hunts the nearest enemy it can see and has its own cooldown, which starts when you respawn. The menu shows each mob's cooldown (its length, and how long is left) and how many you have alive out of the most allowed.
+The Crafter's secondary slot can hold the **Spawn Egg Chicken** (level 10 Benedict). Hold it and a menu opens: press 1-9 or 0 to pick a mob, and a see-through copy appears in front of you, facing away. Right-click to place it on your team, and you go back to the weapon you had; left-click to back out. Each mob hunts the nearest enemy it can see and has its own cooldown, which starts when you respawn. The menu shows each mob's cooldown (its length, and how long is left) and how many you have alive out of the most allowed.
 
 The last hotbar slot is the **Goat Horn**, which commands all your mobs at once, like an RTS. Hold it and press 1-4 (each plays a Minecraft goat horn sound, and the mobs obey `steve_horn_delay` = 0.5 s later; the horn then cools down for Minecraft's 7 s, shown on its hotbar icon). Like the Chicken, you go back to the weapon you had afterwards. `steve_horn <attack|target|stop|return>` does the same from any weapon, for binds (`bind z "steve_horn stop"`):
 - **Attack** (Ponder): the mobs' normal AI.
@@ -40,7 +40,7 @@ The last hotbar slot is the **Goat Horn**, which commands all your mobs at once,
 - **Stop** (Yearn): the mobs' AI is off, so they stand in place, including ones placed later.
 - **Return** (Seek): the mobs pathfind to you from anywhere on the map (flyers fly straight at you).
 
-A Crafter can have only so many of each mob alive at once: 10 zombies, 6 skeletons, 4 creepers, 2 endermen, 2 ghasts, 1 wither skeleton, 1 vindicator, 1 magma cube and 1 piglin brute. A count at its limit turns yellow, and another is refused. Under each mob's icon in the corner grid, a Minecraft durability bar shows the health of your weakest one.
+A Crafter can have only so many of each mob alive at once: 10 zombies, 6 skeletons, 4 creepers, 2 endermen, 2 ghasts, 1 wither skeleton, 1 vindicator, 1 magma cube, 1 piglin brute and 1 ravager. A count at its limit turns yellow, and another is refused. Under each mob's icon in the corner grid, a Minecraft durability bar shows the health of your weakest one.
 
 | Mob | Role |
 | --- | --- |
@@ -52,9 +52,10 @@ A Crafter can have only so many of each mob alive at once: 10 zombies, 6 skeleto
 | Ghast | Floats overhead and fires explosive fireballs. |
 | Enderman | Always aggressive. Teleports away from projectiles instead of taking them. |
 | Magma Cube | Hops after enemies; splits into medium cubes, then small ones, when it dies. |
+| Ravager | Charges and bites hard, and roars everyone back after shaking off a stun. Longest cooldown of any mob in the menu. |
 | Piglin Brute | Tough, and swings a golden axe. Long cooldown. |
 
-The Ravager (a heavy bite and a knockback roar) and the Wither (a growing, invulnerable boss that bursts out in a huge explosion) are no longer in the menu, but still exist: `sv_cheats 1` then `steve_spawn_mob ravager` or `steve_spawn_mob wither`.
+The Wither (a growing, invulnerable boss that bursts out in a huge explosion) is not in the menu, but still exists: `sv_cheats 1` then `steve_spawn_mob wither`.
 
 Cooldowns and numbers are ConVars (`steve_egg_cooldown_*`, `steve_mob_cap_*`, `steve_pearl_damage_scale`, `steve_mob_creeper_fuse_speed`, and others), so servers can tune them.
 
