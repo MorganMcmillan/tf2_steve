@@ -55,7 +55,7 @@ struct PlacementHit {
 
 // How many rails of a run a rail extension walks along before giving up, by
 // default (Create's placementAssistRange; the game sets it with steve_rail_range).
-constexpr int kRailPlacementRange = 32;
+constexpr int kRailPlacementRange = 4;
 
 // The rail items: plain rails extend a run level; up-rails and down-rails
 // extend it one block higher or lower, making a slope.
