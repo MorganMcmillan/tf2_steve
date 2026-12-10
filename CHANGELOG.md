@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Crafter options menu
+The Advanced options menu's Class Specific section now has the Crafter's four options: `steve_egg_quick`, `steve_leather_armor`, `steve_leather_armor_team` and `steve_leather_armor_enemy`.
+
 ### Goat Horn replaces the lead
 The lead is gone. The **Goat Horn** takes its hotbar slot (always last) and commands all of your mobs at once, including ones you place later, so Steve plays a bit like an RTS. Holding it opens a menu like the Spawn Egg Chicken's: press 1-4 (left-click backs out). Each mode plays a Minecraft goat horn sound, heard map-wide, and takes effect `steve_horn_delay` (0.5 s) later. Mobs only obey their own Crafter.
 
