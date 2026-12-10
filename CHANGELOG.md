@@ -19,6 +19,9 @@ Over a network, a Crafter's clicks used to show their results a full round trip 
 - **Mace:** a smash stops your fall and its wind burst bounces you the moment you hit, with its sounds. If the server decides the swing missed (the target had moved), you're put back a moment later.
 - **Not predicted:** the lead, boarding a minecart, and anything that hits another player (their damage, the hit sounds), which stay the server's.
 
+### Fixes
+- **Crouch-jumping into ceilings:** crouching or standing up in mid-air no longer pushes the Crafter's head into a ceiling and gets him stuck. It moved him by another class's crouch height, not his own.
+
 ### For developers
 - `docs/Client Prediction.md` describes how the Crafter's client predicts and how the server stays in step with it.
 - New convars are replicated so the client can work out the same numbers: `steve_wind_speed`, `steve_wind_charge_knockback_scale`, `steve_fireball_damage_scale`, `steve_fireball_radius`, `steve_mob_max_hull`, `steve_mob_max_hull_height` and `steve_mob_spawn_reach`.
