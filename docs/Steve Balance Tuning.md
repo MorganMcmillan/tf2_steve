@@ -120,7 +120,6 @@ ConVars, in `source-sdk-2013/src/game/server/tf/steve/steve_mob_server.cpp` unle
 | Movement hull max height and width (blocks) | `steve_mob_max_hull_height`, `steve_mob_max_hull` (in `steve_grid.cpp`) | 100, 101 |
 | Ravager roar knockback cap | `steve_mob_roar_knockback_max` | 63 |
 | Spawn egg reach (blocks) | `steve_mob_spawn_reach` (in `steve_grid.cpp`) | 102 |
-| Lead reach (blocks) | None: no leash code was found in `source-sdk-2013/src/game` or `steve_core`. The earlier reference to `SteveServer_LeashUse` is stale. | — |
 
 Base stats, in `steve_core`:
 
