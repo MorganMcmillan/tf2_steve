@@ -16,6 +16,7 @@ Steve's clicks are `IN_ATTACK` and `IN_ATTACK2` in the usercmd. The server runs 
 | Bow, crossbow, pearl, fireball, wind charge | Plays the sound and flies its own copy of the shot | Spawns the shot; owner left out of the sound; his copy of the shot is hidden once it arrives |
 | Crossbow loading, firing, and its creaks | `C_TFPlayer::IsSteveCrossbowLoaded` answers with the state he has just made (loaded on a full-charge release, empty on firing) until the server's catches up, so the held crossbow, the hotbar icon and the next click agree at once; plays the string's sounds as he charges | Tracks the same state; leaves the owner out of those sounds |
 | Flint and steel | Runs `igniteTeam` on the client's copy of the blocks (with the map's real floors, walls and brushes) and draws the fire at once (`PredictFire`; confirmed by the server's fire message, dropped if nobody answers); lighting TNT removes the block and shows a stand-in primed TNT until the server's arrives; plays the sounds | Lights it; leaves the owner out of the flint and priming sounds |
+| Mace smash | When its own swing (a trace against what he sees) hits something after a long enough fall, stops his fall and bounces him with the wind burst in that same command, and plays the smash and burst; a smash the server didn't make is dropped once the server's state is past that command | Makes the smash in the same command with the same shared effect (`STEVE_EFFECT_MACE`), tells the client, and leaves him out of its sounds and gust; both keep the fall distance per command |
 | Placement refusals | Knows the no-build zones (below) and the setup lock, so it shows no block there, hides the preview, and plays the refusal sound | Refuses; leaves the owner out of the refusal sound, except for metal |
 | An arrow's landing | Plays `Steve.entity.arrow.hit` when its own flight hits a block or the map | Leaves the owner out of it for those hits (a hit on a player is still the server's) |
 | Burst of his own shot on himself | Pushes or teleports him at the command the burst lands at; plays the burst's sound and smoke | Applies the same effect at that command; leaves him out of the sound and smoke |
@@ -61,7 +62,7 @@ The client's flights stop at players and Steve's mobs as the client sees them (`
 
 ## Not predicted
 
-The Mace's smash bounce, the lead, boarding a minecart, and anything that touches another player (damage, hit sounds, knockback of enemies).
+The lead, boarding a minecart, and anything that touches another player (damage, hit sounds, knockback of enemies).
 
 ## Checking it
 
