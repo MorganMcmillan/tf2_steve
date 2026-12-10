@@ -35,7 +35,8 @@ const MobStats kMobStats[static_cast<int>(MobType::Total)] = {
     // The wither's damage is its skull's (WitherSkullEntity.onHit: 8); no spawn egg (it's summoned).
     {"wither",          300, 8,   0.6f,  40,   4,   0.9f, 3.5f,  2.975f, 2.0f,   0,        0,        0.6f,  0.6f, 75, 0.0f, 0.9f,  1.0f},
     // EndermanEntity attributes (40 health, 7 damage, 64 follow range, 1.0 step height); its eggs are 1447446 and 0.
-    {"enderman",        40,  7,   0.3f,  64,   0,   0.6f, 2.9f,  2.55f,  1.0f,   1447446,  0,        0.3f,  1.0f, 75, 0.0f, 0.6f,  1.0f},
+    // With a target, Enderman.setTarget adds SPEED_MODIFIER_ATTACKING (+0.15).
+    {"enderman",        40,  7,   0.3f,  64,   0,   0.6f, 2.9f,  2.55f,  1.0f,   1447446,  0,        0.45f, 1.0f, 75, 0.0f, 0.6f,  1.0f},
     // The large magma cube (size 4, mobs.h's magmaCube* give the rest): 16 health, speed 0.6, armor 12, damage 4 + 2,
     // 0.52 blocks wide per size and an eye height of 0.325 per size. The model is drawn at the size.
     {"magma_cube",      16,  6,   0.6f,  16,   12,  2.08f, 2.08f, 1.3f,   4.0f,   3407872,  16579584, 0.6f,  0.6f, 75, 0.0f, 2.08f, 1.0f},

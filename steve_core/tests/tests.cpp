@@ -1463,6 +1463,9 @@ static void testSkeletonCreeperVindicator() {
 
 static void testEndermanMagmaCubePiglinBrute() {
     CHECK(mobStats(MobType::Enderman).maxHealth == 40 && mobStats(MobType::Enderman).attackDamage == 7);
+    // Enderman.SPEED_MODIFIER_ATTACKING: 0.3 + 0.15 with a target; walking speed goes with its square.
+    CHECK(std::fabs(mobStats(MobType::Enderman).targetSpeed - 0.45f) < 1e-6f);
+    CHECK(std::fabs(mobGroundSpeed(0.45f, 1.0f) / mobGroundSpeed(0.3f, 1.0f) - 2.25f) < 1e-4f);
     CHECK(mobStats(MobType::PiglinBrute).maxHealth == 50 && mobStats(MobType::PiglinBrute).attackDamage == 13);
     // The large cube's row is size 4's attributes; each size down quarters the health.
     const MobStats& cube = mobStats(MobType::MagmaCube);

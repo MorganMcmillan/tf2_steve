@@ -40,7 +40,7 @@ struct MobStats {
     float renderScale;         // the renderer's preRenderCallback scale (1 = none)
     uint32_t eggColor1;        // SpawnEggItem colours (Items.java): base and spots
     uint32_t eggColor2;
-    float targetSpeed;         // MOVEMENT_SPEED while it has a target (the ravager speeds up; others don't)
+    float targetSpeed;         // MOVEMENT_SPEED while it has a target (the ravager eases up to it; the enderman's jumps to it)
     float stepHeight;          // Entity.maxUpStep, blocks
     float maxHeadYaw;          // MobEntity.getMaxHeadYRot: how far the head turns from the body, degrees
     float attackKnockback;     // ATTACK_KNOCKBACK: extra knockback on a hit (doHurtTarget adds half of it)
