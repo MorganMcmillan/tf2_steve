@@ -32,7 +32,9 @@ The Crafter can spend metal to place blocks in the world. These can be used to b
 - **Wind Charge**: a gust that flies straight and bursts off the surface it hits as a real Pyro airblast along that surface's normal: it puts out burning teammates, reflects projectiles and throws enemies. It deals no damage, so aim it at your feet to jump, or at a wall to be pushed sideways. It shares the fireball's ammo, and Pyros can reflect it. It is a jumper, so you can't pick up the intelligence while it's equipped.
 
 ### Mobs
-The Crafter's secondary slot can hold a **spawn egg**. Right-click the ground to put a mob on your team. Each one hunts the nearest enemy it can see, has its own cooldown, and can be used as often as you like.
+The Crafter's secondary slot can hold the **Spawn Egg Chicken** (level 10 Benedict). Hold it and a menu opens: press 1-6 to pick a mob, and a see-through copy appears in front of you, facing away. Right-click to place it on your team, and you go back to the weapon you had; left-click to back out. Each mob hunts the nearest enemy it can see and has its own cooldown, which starts when you respawn. The menu shows each mob's cooldown (its length, and how long is left) and how many you have alive out of the most allowed.
+
+A Crafter can have only so many of each mob alive at once: 10 zombies, 6 skeletons, 4 creepers, 2 ghasts, 1 wither skeleton and 1 vindicator. A count at its limit turns yellow, and another is refused. Under each mob's icon in the corner grid, a Minecraft durability bar shows the health of your weakest one.
 
 | Mob | Role |
 | --- | --- |
@@ -41,11 +43,11 @@ The Crafter's secondary slot can hold a **spawn egg**. Right-click the ground to
 | Wither Skeleton | Hits hard and makes its victim bleed. |
 | Creeper | Hisses, then explodes: hits several enemies and breaks blocks. |
 | Vindicator | Fast and strong up close. |
-| Ravager | Heavy bite, and a roar that knocks back everyone near it. |
 | Ghast | Floats overhead and fires explosive fireballs. |
-| **Wither** | Your equivalent of an Ubercharge. Invulnerable while it grows for 11 seconds, then bursts out with a huge explosion and hunts enemies from above. |
 
-Cooldowns and numbers are ConVars (`steve_egg_cooldown_*`, `steve_pearl_damage_scale`, `steve_mob_creeper_fuse_speed`, and others), so servers can tune them.
+The Ravager (a heavy bite and a knockback roar) and the Wither (a growing, invulnerable boss that bursts out in a huge explosion) are no longer in the menu, but still exist: `sv_cheats 1` then `steve_spawn_mob ravager` or `steve_spawn_mob wither`.
+
+Cooldowns and numbers are ConVars (`steve_egg_cooldown_*`, `steve_mob_cap_*`, `steve_pearl_damage_scale`, `steve_mob_creeper_fuse_speed`, and others), so servers can tune them.
 
 ### Skins and name tags
 - **Account skins:** a Crafter whose TF2 name is a Minecraft username is drawn with that account's skin, including its second layer and slim arms. You and other account skins will be wearing dyed leather armor so you can still recognize who's on which team. Everyone else uses Steve's skin. Client settings: `steve_leather_armor_team` and `steve_leather_armor_enemy` choose whose armor you see; `steve_leather_armor 0` turns it off for everyone. 

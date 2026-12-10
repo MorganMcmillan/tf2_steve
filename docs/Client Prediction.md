@@ -20,7 +20,7 @@ Steve's clicks are `IN_ATTACK` and `IN_ATTACK2` in the usercmd. The server runs 
 | Placement refusals | Knows the no-build zones (below) and the setup lock, so it shows no block there, hides the preview, and plays the refusal sound | Refuses; leaves the owner out of the refusal sound, except for metal |
 | An arrow's landing | Plays `Steve.entity.arrow.hit` when its own flight hits a block or the map | Leaves the owner out of it for those hits (a hit on a player is still the server's) |
 | Burst of his own shot on himself | Pushes or teleports him at the command the burst lands at; plays the burst's sound and smoke | Applies the same effect at that command; leaves him out of the sound and smoke |
-| Spawn egg | Draws the mob where the server will put it | Places the mob; the client's stand-in goes when it arrives |
+| Spawn Egg Chicken | Draws the picked mob see-through where it will go, then opaque there when placed | Places the mob and sends the client back to its last weapon; the client's stand-in goes when it arrives |
 | Every projectile (everyone's) | Flies it from its replicated state | Replicates its exact state after each sim tick |
 
 ## Blocks
@@ -72,7 +72,7 @@ Join a server (or a listen server with a second client) and add latency on the c
 - Holding left click on wool shows the crack growing and breaks it with its sound; no flicker back.
 - Bow, crossbow, pearl, fireball and wind charge shots leave the moment you fire. Each sound plays once.
 - Wind charge or fireball at your feet pushes you the moment it lands, with its sound and smoke; a pearl at a wall teleports you the moment it lands. Shooting at an enemy in front of a wall doesn't push you early.
-- A spawn egg shows the mob at once; in a no-build zone it vanishes again after the round trip.
+- The Spawn Egg Chicken shows the mob at once; in a no-build zone it isn't shown, and the menu's mob picks go to the server (`steve_egg_pick`) before the right click.
 - Other players' arrows, pearls and fireballs fly smoothly at any `cl_updaterate`.
 
 With `cl_predictweapons 0` nothing above is predicted and everything behaves as it did before.

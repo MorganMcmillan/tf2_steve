@@ -76,8 +76,9 @@ enum class HeldItem { Wool, Rail, Tnt, FlintAndSteel, Minecart, Sword, Bow, Cros
                       SpawnEggZombie, SpawnEggRavager, SpawnEggSkeleton, SpawnEggWitherSkeleton, SpawnEggCreeper,
                       SpawnEggVindicator, SpawnEggGhast, WitherSummon, Lead, Ladder, DiamondAxe, DiamondPickaxe, NetheriteHoe,
                       Ice, Planks, EndStone, Obsidian,     // the blocks Steve can choose in the building slot (Wool is the stock one)
-                      Mace, WindCharge };
-constexpr int kHeldItemCount = static_cast<int>(HeldItem::WindCharge) + 1;
+                      Mace, WindCharge,
+                      SpawnEggChicken };  // the Spawn Egg Chicken: a 3D chicken, held like a block
+constexpr int kHeldItemCount = static_cast<int>(HeldItem::SpawnEggChicken) + 1;
 // The sword and the alternate melee tools: all swing with the sword's rules (weapons.h MeleeTool) and are held like it.
 inline bool isMeleeHeld(HeldItem i) { return i == HeldItem::Sword || i == HeldItem::DiamondAxe || i == HeldItem::DiamondPickaxe || i == HeldItem::NetheriteHoe || i == HeldItem::Mace; }
 struct HeldPose {

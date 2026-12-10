@@ -564,6 +564,21 @@ def build_sheet(jar: zipfile.ZipFile, sheet: str, sprites: list[tuple]) -> Image
     return out if found else None
 
 
+def build_switcher_sheet(jar: zipfile.ZipFile) -> Image.Image | None:
+    """The Spawn Egg Chicken's menu (hud_steve.cpp DrawEggMenu): Minecraft's game mode switcher. Its panel at 0, 0
+    (gamemode_switcher.png), a slot at 0, 128 and the selection frame at 26, 128 (1.20.2+ keeps those two as sprites)."""
+    panel = read_png(jar, "textures/gui/container/gamemode_switcher.png")
+    slot = read_png(jar, "textures/gui/sprites/gamemode_switcher/slot.png")
+    selection = read_png(jar, "textures/gui/sprites/gamemode_switcher/selection.png")
+    if panel is None or slot is None or selection is None:
+        return None
+    out = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+    out.paste(panel.convert("RGBA").crop((0, 0, 128, 128)), (0, 0))
+    out.paste(slot.convert("RGBA"), (0, 128))
+    out.paste(selection.convert("RGBA"), (26, 128))
+    return out
+
+
 VTF_FLAG_POINTSAMPLE = 0x0001
 VTF_FLAG_CLAMPS = 0x0004
 VTF_FLAG_CLAMPT = 0x0008
@@ -1067,11 +1082,13 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
     manifest["files"].append("scripts/steve_sprite_masks.txt")
 
     icons_img = None
-    for sheet, sprites in (("icons", ICONS_SPRITES), ("icons_blu", None), ("widgets", WIDGETS_SPRITES), ("bars", BARS_SPRITES)):
+    for sheet, sprites in (("icons", ICONS_SPRITES), ("icons_blu", None), ("widgets", WIDGETS_SPRITES), ("bars", BARS_SPRITES), ("switcher", None)):
         if sheet == "icons_blu":
             # BLU's hearts: the icons sheet with its red pixels shifted to blue (tools/recolor_team_assets.py).
             import recolor_team_assets as team
             img = team.recolor(icons_img.convert("RGBA"), team.tnt_blu) if icons_img is not None else None
+        elif sheet == "switcher":
+            img = build_switcher_sheet(jar)
         else:
             img = build_sheet(jar, sheet, sprites)
             if sheet == "icons":

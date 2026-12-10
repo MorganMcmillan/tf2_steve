@@ -1301,6 +1301,18 @@ static void testSpriteExtrusion() {
     }
 }
 
+static void testHeldChicken() {
+    // The Spawn Egg Chicken is the chicken mob's own model, held like a block: it fits the unit box that block displays assume.
+    HeldPose pose;
+    std::vector<Quad> q;
+    appendHeldItemQuads(HeldItem::SpawnEggChicken, DyeColor::Red, pose, q);
+    CHECK(!q.empty());
+    for (const Quad& quad : q) CHECK(quad.texture == Texture::Chicken);
+    std::vector<Quad> flat;
+    appendThirdPersonItemQuads(HeldItem::SpawnEggChicken, DyeColor::Red, flat);
+    CHECK(flat.size() == q.size());
+}
+
 static void testWindChargeModel() {
     // Three boxes (the swirl's two and the core), 6 faces each, all drawn translucent with the wind charge texture.
     std::vector<Quad> a, b;
@@ -1836,6 +1848,7 @@ int main() {
     testMinecart();
     testSpriteExtrusion();
     testWindChargeModel();
+    testHeldChicken();
     testWoolDamageAccumulates();
     testWeapons();
     testArrows();

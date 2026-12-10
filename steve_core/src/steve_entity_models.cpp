@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "steve/mobs.h"
 #include "steve/weapons.h"
 #include "steve/world.h"
 
@@ -882,6 +883,21 @@ void itemGeometry(HeldItem item, DyeColor teamColor, float drawTicks, std::vecto
         case HeldItem::SpawnEggVindicator: appendSprite(Texture::ItemVindicatorSpawnEgg, quads); break;
         case HeldItem::SpawnEggGhast: appendSprite(Texture::ItemGhastSpawnEgg, quads); break;
         case HeldItem::WitherSummon: appendSprite(Texture::ItemWitherSummon, quads); break;
+        case HeldItem::SpawnEggChicken: {
+            // The mob's own model (a chicken is 0.7 tall), grown and centred into the 0..1 box so it displays like a block.
+            MobPose pose;
+            pose.position = {0.0, 0.0, 0.0};
+            pose.bodyYaw = 180.0f;
+            appendMobQuads(MobType::Chicken, pose, quads);
+            for (Quad& q : quads)
+                for (auto& v : q.v) {
+                    v.x = v.x * 1.25f + 0.5f;
+                    v.y = v.y * 1.25f + 0.07f;
+                    v.z = v.z * 1.25f + 0.5f;
+                }
+            display = Display::Block;
+            break;
+        }
         case HeldItem::Lead: appendSprite(Texture::ItemLead, quads); break;
         case HeldItem::Ladder: appendSprite(Texture::Ladder, quads); break;
         case HeldItem::Bow: {
