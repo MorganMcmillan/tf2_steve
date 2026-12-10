@@ -248,6 +248,22 @@ SOUND_EVENTS = [
     "entity.chicken.hurt",
     "entity.chicken.death",
     "entity.chicken.step",
+    "entity.enderman.ambient",
+    "entity.enderman.hurt",
+    "entity.enderman.death",
+    "entity.enderman.scream",
+    "entity.magma_cube.hurt",
+    "entity.magma_cube.hurt_small",
+    "entity.magma_cube.death",
+    "entity.magma_cube.death_small",
+    "entity.magma_cube.squish",
+    "entity.magma_cube.squish_small",
+    "entity.magma_cube.jump",
+    "entity.piglin_brute.ambient",
+    "entity.piglin_brute.hurt",
+    "entity.piglin_brute.death",
+    "entity.piglin_brute.step",
+    "entity.piglin_brute.angry",
 ]
 
 # Steve's mobs: entity texture and SpawnEggItem colours (Items.java). Each team's texture comes from
@@ -261,6 +277,9 @@ MOBS = [
     ("creeper", "textures/entity/creeper/creeper.png", 894731, 0),
     ("vindicator", "textures/entity/illager/vindicator.png", 9804699, 2580065),
     ("ghast", "textures/entity/ghast/ghast.png", 16382457, 12369084),
+    ("enderman", "textures/entity/enderman/enderman.png", 1447446, 0),
+    ("magma_cube", "textures/entity/slime/magmacube.png", 3407872, 16579584),
+    ("piglin_brute", "textures/entity/piglin/piglin_brute.png", 5843472, 16380836),
     # The chicken jockey's mount (no spawn item: the icon this makes is the kill icon's texture, never shown).
     # 1.14.4 keeps it at entity/chicken.png; newer versions have it as the temperate variant (the same pixels).
     ("chicken", ("textures/entity/chicken/chicken_temperate.png", "textures/entity/chicken.png"), 10592673, 16711680),
@@ -799,6 +818,7 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
         ("ender_pearl", ["ender_pearl"], True), ("goat_horn", ["goat_horn"], True),
         # Weapons Steve's mobs hold (mobs.h): the wither skeleton's sword and the vindicator's axe.
         ("stone_sword", ["stone_sword"], False), ("iron_axe", ["iron_axe"], False),
+        ("golden_axe", ["golden_axe"], False),  # the piglin brute's
         # The Crafter's alternate melee weapons. Versions before 1.16 have no netherite hoe: it is the diamond hoe in purple.
         ("diamond_axe", ["diamond_axe"], True), ("diamond_pickaxe", ["diamond_pickaxe"], True),
         ("netherite_hoe", ["netherite_hoe", "diamond_hoe"], True),
@@ -874,6 +894,11 @@ def extract_textures(jar: zipfile.ZipFile, out: Path, manifest: dict) -> None:
             missing.append(mob)
         else:
             img = img.convert("RGBA")
+            if mob == "enderman":
+                # The eyes are a separate fullbright layer (EnderEyesLayer); Steve draws one texture, so bake them in.
+                eyes = read_png(jar, "textures/entity/enderman/enderman_eyes.png")
+                if eyes is not None:
+                    img.alpha_composite(eyes.convert("RGBA"))
             blu_mapper = getattr(team_recolors, f"{mob}_blu", None)
             blu_img = team_recolors.recolor(img, blu_mapper) if blu_mapper else img
             for team, team_img in (("blu", blu_img), ("red", team_recolors.recolor(img, getattr(team_recolors, f"{mob}_red")))):

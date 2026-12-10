@@ -45,6 +45,9 @@ TEXTURES = {
     "creeper": "assets/minecraft/textures/entity/creeper/creeper.png",
     "vindicator": "assets/minecraft/textures/entity/illager/vindicator.png",
     "chicken": "assets/minecraft/textures/entity/chicken.png",
+    "enderman": "assets/minecraft/textures/entity/enderman/enderman.png",
+    "magma_cube": "assets/minecraft/textures/entity/slime/magmacube.png",
+    "piglin_brute": "assets/minecraft/textures/entity/piglin/piglin_brute.png",
     "ghast": "assets/minecraft/textures/entity/ghast/ghast.png",
     "ghast_shooting": "assets/minecraft/textures/entity/ghast/ghast_shooting.png",
     "wither": "assets/minecraft/textures/entity/wither/wither.png",
@@ -166,6 +169,33 @@ def vindicator_blu(x, y, h, s, v):
     return None
 
 
+# The enderman is black with purple eyes (the extractor bakes the eyes layer in): the eyes take the team's colour.
+def enderman_red(x, y, h, s, v):
+    return (2, s, v) if s > 0.3 else None
+
+
+def enderman_blu(x, y, h, s, v):
+    return (207, s, v) if s > 0.3 else None
+
+
+# The magma cube is already red and orange: RED keeps it, BLU turns its glow to cold blue.
+def magma_cube_red(x, y, h, s, v):
+    return None
+
+
+def magma_cube_blu(x, y, h, s, v):
+    return (207 + (h % 60) * 0.2, s, v) if s > 0.2 else None
+
+
+# The brute's skin and gold stay; its near-black armour (legs, shoulders, loincloth) turns the team's colour.
+def piglin_brute_red(x, y, h, s, v):
+    return (2, 0.6, v * 1.6) if v < 0.3 and s < 0.35 else None
+
+
+def piglin_brute_blu(x, y, h, s, v):
+    return (207, 0.6, v * 1.6) if v < 0.3 and s < 0.35 else None
+
+
 # The ghast is white like bone: a pale team wash (its dark eyes and mouth barely
 # change). The wither is near-black like the wither skeleton, and its spawning
 # texture a pale blue-white, so both get the wither skeleton's deeper tint and
@@ -253,7 +283,8 @@ fire_charge_blu = _fire_charge(215, 0.6)   # blue embers, cyan-ish highlights
 
 def read_textures(jar: Path) -> dict[str, Image.Image]:
     with zipfile.ZipFile(jar) as z:
-        return {k: Image.open(io.BytesIO(z.read(p))).convert("RGBA") for k, p in TEXTURES.items()}
+        names = set(z.namelist())  # textures newer than the jar (the piglin brute is 1.16) are skipped
+        return {k: Image.open(io.BytesIO(z.read(p))).convert("RGBA") for k, p in TEXTURES.items() if p in names}
 
 
 def build_preview(sheets: list[tuple[str, list[Image.Image]]], path: Path, scale: int = 8) -> None:
@@ -300,7 +331,9 @@ def main() -> None:
     results["ravager_red"] = recolor(tex["ravager"], ravager_red)
     results["ravager_blu"] = recolor(tex["ravager"], ravager_blu)
     for mob in ("skeleton", "wither_skeleton", "creeper", "vindicator", "ghast", "ghast_shooting", "wither",
-                "wither_invulnerable", "wither_armor", "chicken"):
+                "wither_invulnerable", "wither_armor", "chicken", "enderman", "magma_cube", "piglin_brute"):
+        if mob not in tex:
+            continue
         results[f"{mob}_red"] = recolor(tex[mob], globals()[f"{mob}_red"])
         results[f"{mob}_blu"] = recolor(tex[mob], globals()[f"{mob}_blu"])
 
@@ -326,7 +359,9 @@ def main() -> None:
     sheets.append(("zombie  BLU(orig) | RED", [tex["zombie"], results["zombie_red"]]))
     sheets.append(("ravager  orig | RED | BLU", [tex["ravager"], results["ravager_red"], results["ravager_blu"]]))
     for mob in ("skeleton", "wither_skeleton", "creeper", "vindicator", "ghast", "ghast_shooting", "wither",
-                "wither_invulnerable", "wither_armor", "chicken"):
+                "wither_invulnerable", "wither_armor", "chicken", "enderman", "magma_cube", "piglin_brute"):
+        if mob not in tex:
+            continue
         sheets.append((f"{mob}  orig | RED | BLU", [tex[mob], results[f"{mob}_red"], results[f"{mob}_blu"]]))
     build_preview(sheets, args.out / "preview.png")
     print(f"wrote {len(results)} textures and preview.png to {args.out}")
