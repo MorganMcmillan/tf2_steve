@@ -10,6 +10,7 @@ Steve could spawn an army and lock the enemy in their spawn, and the Wither and 
 - **Binds:** `steve_egg <mob> [0|1]` takes out the chicken from any weapon and picks that mob (`bind z "steve_egg creeper"`), like the Engineer's `build`. A trailing 1 places it at once, 0 shows the preview, and left out `steve_egg_quick` decides.
 - **Limits per mob:** a Crafter can have 10 zombies, 6 skeletons, 4 creepers, 2 ghasts, 1 wither skeleton and 1 vindicator alive at once (`steve_mob_cap_*`), instead of one limit on all mobs. Another is refused. The count turns yellow at its limit.
 - **Health bars:** each mob in the corner grid shows the health of your weakest one as Minecraft's durability bar, once it's hurt.
+- **New cooldowns:** zombie 9 s, skeleton 16 s, creeper 24 s, ghast 40 s, vindicator 55 s, wither skeleton 70 s. Placing mobs from anywhere removed the trip to the resupply cabinet that used to slow the cheap ones, so their cooldowns rose most.
 - **Cooldowns start on respawn:** every mob's cooldown now begins when Steve respawns, so the time spent dead no longer counts.
 - **Spawn delay:** a newly placed mob's AI stays off for 1 second (`steve_mob_spawn_ai_delay`); it still drops to the ground.
 - **No Wither or Ravager:** they are gone from the menu and the corner grid, which is now 3 wide. They still exist: `sv_cheats 1`, then `steve_spawn_mob wither` or `steve_spawn_mob ravager`.
