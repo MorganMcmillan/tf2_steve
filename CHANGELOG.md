@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Random crits for bows and fire charges
+Steve's bow, multishot crossbow and ghast fire charge can now randomly crit when random crits are on the server (`tf_weapon_criticals`). A random crit does full damage (3x), as TF's do, and a fire charge's blast is a crit too. The melee weapons (iron sword, diamond axe and pickaxe, netherite hoe and mace) can't randomly crit, and their descriptions now say so.
+
 ### Enderman, Magma Cube, Piglin Brute and the Ravager's return
 Three new mobs join the Spawn Egg Chicken's menu, and the Ravager comes back to it (200 s cooldown, 1 at once, `steve_egg_cooldown_ravager`). The menu now takes keys 1-9 and 0 (the tenth), in cooldown order, and the corner grid centres a last row of fewer than three eggs, so the lone Ravager sits in the middle:
 
