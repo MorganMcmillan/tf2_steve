@@ -3,6 +3,9 @@ tf2_steve: installing and updating
 
 Release zip:  tf2_steve-v<version>-windows.zip or -linux.zip   (the full game; it is used for new installs and for every update)
 
+Patch zip: tf2_steve_patch-v<old>-to-v<new>-<platform>.zip holds only the files that changed since <old>. Extract it
+over your tf2_steve folder the same way as the full zip, but only if you have version <old> installed.
+
 Needs: Team Fortress 2 and Source SDK Base 2013 Multiplayer, both installed from Steam (both are free),
 and Minecraft: Java Edition 1.14.4 or newer installed with the official launcher, because the mod uses your own
 copy for its textures and sounds. None of Mojang's files are in this zip.

@@ -63,6 +63,7 @@ def main() -> int:
     ap.add_argument("--importer", required=True, type=Path, help="folder with the frozen minecraft_import.exe")
     ap.add_argument("--out", type=Path, default=ROOT / "dist")
     ap.add_argument("--platform", choices=PLATFORMS, default="windows")
+    ap.add_argument("--previous", type=Path, help="the previous release's full zip: also write a patch zip of what changed")
     args = ap.parse_args()
     plat = PLATFORMS[args.platform]
     binrel = f"bin/{plat['bin']}"
@@ -114,6 +115,26 @@ def main() -> int:
                 # the bundled ffmpeg too: without +x imageio_ffmpeg skips it, and the host's ffmpeg isn't visible in Steam's container
                 add(z, p, f"{NAME}/{rel}", rel == exec_rel or "/imageio_ffmpeg/binaries/ffmpeg-" in rel)
     print(f"{zpath}: {len(lines) - 2 - len(KEEP)} files, {zpath.stat().st_size / 1e6:.1f} MB")
+
+    if args.previous:
+        with zipfile.ZipFile(args.previous) as old:
+            prev = {l.split(" ", 3)[3]: l.split(" ", 3)[1] for l in
+                    old.read(f"{NAME}/{NAME}_files.txt").decode("utf-8").splitlines() if l.startswith("file ")}
+            pver = next(l.split()[1] for l in old.read(f"{NAME}/{NAME}_files.txt").decode("utf-8").splitlines()
+                        if l.startswith("version "))
+        # Same layout as the full zip, only the files whose CRC changed (or are new) plus the manifest.
+        ppath = args.out / f"{NAME}_patch-v{pver}-to-v{args.version}-{args.platform}.zip"
+        n = 0
+        with zipfile.ZipFile(ppath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for l in lines:
+                if not l.startswith("file "):
+                    continue
+                _, crc, _, rel = l.split(" ", 3)
+                if prev.get(rel) != crc or rel == "UPDATING.txt":
+                    add(z, stage / rel, f"{NAME}/{rel}", rel == exec_rel or "/imageio_ffmpeg/binaries/ffmpeg-" in rel)
+                    n += 1
+            add(z, stage / f"{NAME}_files.txt", f"{NAME}/{NAME}_files.txt")
+        print(f"{ppath}: {n} changed files, {ppath.stat().st_size / 1e6:.1f} MB")
 
     # The dedicated server: a SteamCMD server has no Steam client, so |appid_N| in gameinfo.txt can't resolve. It finds
     # TF2 at ../../tf2/tf and the SDK through |all_source_engine_paths| (sdk\ and tf2\ side by side).

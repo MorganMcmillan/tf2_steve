@@ -83,10 +83,23 @@ jobs:
 
       - name: Package
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $version = "${{ github.ref_name }}".TrimStart("v")
-          python packaging/build_release.py --version $version --importer dist/minecraft_import
-          python packaging/build_release.py --version $version --importer dist/minecraft_import_linux --platform linux
+          # Patch zips diff against the latest published release's full zips; the first release has none.
+          $prev = gh release view --json tagName --jq .tagName 2>$null
+          $extra = @{ windows = @(); linux = @() }
+          foreach ($p in "windows", "linux") {
+            if ($prev) {
+              gh release download $prev -p "tf2_steve-v*-$p.zip" -D prev --clobber 2>$null
+              $z = Get-ChildItem "prev/tf2_steve-v*-$p.zip" -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($z) { $extra[$p] = @("--previous", $z.FullName) } else { Write-Warning "no $p zip in $prev: no $p patch" }
+            }
+          }
+          $w = $extra.windows; $l = $extra.linux
+          python packaging/build_release.py --version $version --importer dist/minecraft_import @w
+          python packaging/build_release.py --version $version --importer dist/minecraft_import_linux --platform linux @l
 
       - name: Publish
         shell: pwsh
