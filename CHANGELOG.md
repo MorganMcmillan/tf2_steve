@@ -27,10 +27,10 @@ The lead is gone. The **Goat Horn** takes its hotbar slot (always last) and comm
 
 - **1 Attack** (Ponder): the mobs' normal AI.
 - **2 Target** (Admire): the mobs pathfind to where you aimed and hold there. Only you see the mark: a team-coloured ground circle with a capture-point arrow floating over it.
-- **3 Stop** (Yearn): the AI is off, so mobs stand in place (they still burn and make noise). A mob placed during Stop stays still.
+- **3 Stop** (Yearn): mobs stand in place, and a mob placed during Stop stays still. They still attack whatever comes within their reach or range (a skeleton shoots, a creeper explodes), but don't walk, hop or teleport. In Target and Return they attack what they reach on the way.
 - **4 Return** (Seek): the mobs pathfind to you from anywhere on the map. Ghasts and Withers fly straight at the spot instead, as they have no navigation mesh.
 
-Minecraft's 7 s horn cooldown (`steve_horn_cooldown`) applies to every mode, and shows on the horn's hotbar icon. The mode persists until the next toot.
+The horn has no cooldown. The mode persists until the next toot.
 
 - **Back to your last weapon:** blowing the horn returns you to the weapon you had, as the Chicken and the Engineer's PDA do.
 - **Target is aim, then confirm:** pressing 2 shows the marker at your crosshair. Right-click sends the mobs, left-click goes back to the menu.
