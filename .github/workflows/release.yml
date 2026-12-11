@@ -94,7 +94,7 @@ jobs:
             if ($prev) {
               gh release download $prev -p "tf2_steve-v*-$p.zip" -D prev --clobber 2>$null
               $z = Get-ChildItem "prev/tf2_steve-v*-$p.zip" -ErrorAction SilentlyContinue | Select-Object -First 1
-              if ($z) { $extra[$p] = @("--previous", $z.FullName) } else { Write-Warning "no $p zip in $prev: no $p patch" }
+              if ($z) { $extra[$p] = @("--previous", $z.FullName) } else { Write-Warning "no $p zip in ${prev}: no $p patch" }
             }
           }
           $w = $extra.windows; $l = $extra.linux
