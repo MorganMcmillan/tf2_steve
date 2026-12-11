@@ -294,10 +294,9 @@ static void testRailExtension() {
     PlacementHit onRail{PlacementHit::Layer::Grid, {0.5, 0.0625, 0.5}, Direction::Up, {0, 0, 0}};
     PlacementHit tries[2];
 
-    // Aiming at a rail with a rail: forward first, then behind.
-    CHECK(placementAttempts(g, onRail, rail, Direction::East, false, tries) == 2);
+    // Aiming at a rail with a rail: forward only, never behind.
+    CHECK(placementAttempts(g, onRail, rail, Direction::East, false, tries) == 1);
     CHECK(targetCell(g, tries[0]) == (BlockPos{1, 0, 0}));
-    CHECK(targetCell(g, tries[1]) == (BlockPos{-1, 0, 0}));
 
     // Crouching, a different block, or a non-rail target: just the hit.
     CHECK(placementAttempts(g, onRail, rail, Direction::East, true, tries) == 1 && tries[0].face == Direction::Up);
@@ -306,37 +305,32 @@ static void testRailExtension() {
     PlacementHit onWool{PlacementHit::Layer::Grid, {0.5, 1.0, 5.5}, Direction::Up, {0, 0, 5}};
     CHECK(placementAttempts(g, onWool, rail, Direction::East, false, tries) == 1);
 
-    // Forward blocked: the second try (behind) is the one that validates.
+    // Forward blocked: nothing is placed (no fallback behind).
     g.setBlockState({1, 0, 0}, BlockState::wool(DyeColor::Red));
-    CHECK(placementAttempts(g, onRail, rail, Direction::East, false, tries) == 2);
+    CHECK(placementAttempts(g, onRail, rail, Direction::East, false, tries) == 1);
     BlockPos cell;
     CHECK(validatePlacement(g, w, tries[0], rail, &cell) == PlaceResult::CellOccupied);
-    CHECK(validatePlacement(g, w, tries[1], rail, &cell) == PlaceResult::Placed && cell == (BlockPos{-1, 0, 0}));
 
     // Propagation (Create's shaft helper): aiming anywhere on a run extends its end.
     BlockGrid h;
     for (int x = 0; x < 5; ++x) h.setBlockState({x, 0, 0}, rail);
     PlacementHit midRun{PlacementHit::Layer::Grid, {2.5, 0.0625, 0.5}, Direction::Up, {2, 0, 0}};
-    CHECK(placementAttempts(h, midRun, rail, Direction::East, false, tries) == 2);
+    CHECK(placementAttempts(h, midRun, rail, Direction::East, false, tries) == 1);
     CHECK(targetCell(h, tries[0]) == (BlockPos{5, 0, 0}));
-    CHECK(targetCell(h, tries[1]) == (BlockPos{-1, 0, 0}));
-    // Forward end blocked: extend the back end instead.
+    // Forward end blocked: the back end is not extended instead.
     h.setBlockState({5, 0, 0}, BlockState::wool(DyeColor::Red));
-    CHECK(placementAttempts(h, midRun, rail, Direction::East, false, tries) == 2);
+    CHECK(placementAttempts(h, midRun, rail, Direction::East, false, tries) == 1);
     CHECK(validatePlacement(h, w, tries[0], rail, &cell) == PlaceResult::CellOccupied);
-    CHECK(validatePlacement(h, w, tries[1], rail, &cell) == PlaceResult::Placed && cell == (BlockPos{-1, 0, 0}));
     // The reach is capped: a run longer than the range has no free cell within it.
     BlockGrid r;
     for (int x = -40; x <= 40; ++x) r.setBlockState({x, 0, 0}, rail);
     PlacementHit onLong{PlacementHit::Layer::Grid, {0.5, 0.0625, 0.5}, Direction::Up, {0, 0, 0}};
-    CHECK(placementAttempts(r, onLong, rail, Direction::East, false, tries) == 2);
+    CHECK(placementAttempts(r, onLong, rail, Direction::East, false, tries) == 1);
     CHECK(targetCell(r, tries[0]) == (BlockPos{kRailPlacementRange, 0, 0}));
     CHECK(validatePlacement(r, w, tries[0], rail, &cell) == PlaceResult::CellOccupied);
-    CHECK(validatePlacement(r, w, tries[1], rail, &cell) == PlaceResult::CellOccupied);
     // A custom range (steve_rail_range).
-    CHECK(placementAttempts(r, onLong, rail, Direction::East, false, tries, RailSlope::Flat, 12) == 2);
+    CHECK(placementAttempts(r, onLong, rail, Direction::East, false, tries, RailSlope::Flat, 12) == 1);
     CHECK(targetCell(r, tries[0]) == (BlockPos{12, 0, 0}));
-    CHECK(targetCell(r, tries[1]) == (BlockPos{-12, 0, 0}));
 }
 
 // ------------------------------------------------------------------------

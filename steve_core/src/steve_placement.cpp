@@ -85,21 +85,18 @@ int placementAttempts(const BlockGrid& grid, const PlacementHit& hit, BlockState
     // Like Create's PoleHelper (shafts): walk along the run of rails each way and
     // target the cell just past its end, one higher or lower for a slope. The
     // rail logic (RailState.place) then tilts the old end rail into the slope.
-    const Direction dirs[2] = {facing, opposite(facing)};
-    for (int d = 0; d < 2; ++d) {
-        BlockPos last = hit.gridPos, next;
-        for (int i = 1; i < range && nextRailInRun(grid, last, dirs[d], next); ++i) last = next;
-        const bool climbing = railClimbs(grid.getBlockState(last), dirs[d]);
-        BlockPos cell = last.relative(dirs[d]);
-        if (climbing) cell = cell.above();  // past the top of a slope
-        if (slope == RailSlope::Up && !climbing) cell = cell.above();
-        if (slope == RailSlope::Down) cell = cell.below();
-        out[d] = hit;
-        out[d].layer = PlacementHit::Layer::Cell;
-        out[d].gridPos = cell;
-        out[d].face = dirs[d];
-    }
-    return 2;
+    BlockPos last = hit.gridPos, next;
+    for (int i = 1; i < range && nextRailInRun(grid, last, facing, next); ++i) last = next;
+    const bool climbing = railClimbs(grid.getBlockState(last), facing);
+    BlockPos cell = last.relative(facing);
+    if (climbing) cell = cell.above();  // past the top of a slope
+    if (slope == RailSlope::Up && !climbing) cell = cell.above();
+    if (slope == RailSlope::Down) cell = cell.below();
+    out[0] = hit;
+    out[0].layer = PlacementHit::Layer::Cell;
+    out[0].gridPos = cell;
+    out[0].face = facing;
+    return 1;
 }
 
 bool ladderCanSurvive(const BlockGrid& grid, const PlacementWorld* world, const BlockPos& cell, Direction facing) {

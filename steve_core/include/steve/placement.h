@@ -65,8 +65,7 @@ enum class RailSlope { Flat, Up, Down };
 // existing rail while not crouching extends the track instead, like Create's
 // shaft placement: follow the run of rails (slopes included) the way Steve
 // faces (`facing`, horizontal) and place just past its end (raised or lowered
-// by `slope`), else past its end the other way; each run walk covers at most
-// `range` rails. If neither is valid nothing is placed.
+// by `slope`); the walk covers at most `range` rails. Never extends backwards.
 // Returns how many were written to `out`.
 int placementAttempts(const BlockGrid& grid, const PlacementHit& hit, BlockState state, Direction facing,
                       bool crouching, PlacementHit out[2], RailSlope slope = RailSlope::Flat,
